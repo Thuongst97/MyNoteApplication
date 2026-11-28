@@ -1292,6 +1292,16 @@ body.block-dragging .prosemirror-dropcursor-inline {
  * top face (thicker at the bottom), which moves down when pressed. data-view="flat": no 3D.
  */
 .cb-grid { display: flex; flex-wrap: wrap; gap: 14px; padding: 16px; align-items: center; }
+/* Each button sits in a slot that sets its width in the row and its size (zoom). */
+.cb-slot { position: relative; display: flex; flex: none; }
+.cb-slot:is([data-style='card'], [data-style='raised'], [data-style='keycap']) { flex: 1 1 150px; min-width: 130px; max-width: 240px; }
+.cb-slot[data-style='card'] { flex-basis: 160px; min-width: 140px; }
+/* The resize handle of the selected button (edit mode). */
+.cb-resize {
+  position: absolute; right: -7px; bottom: -7px; z-index: 3; width: 14px; height: 14px; border-radius: 4px;
+  background: #2383e2; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); cursor: nwse-resize; touch-action: none;
+}
+.cb-resize:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
 .cb-btn {
   --d: color-mix(in srgb, var(--c) 72%, #000);
   position: relative;
@@ -1352,7 +1362,7 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .dark .cb-keycap.cb-k { --rim-a: #3b3c48; --rim-b: #26272f; --top-a: #55576a; --top-b: #424453; border-color: #1d1e24; }
 
 /* Colour key */
-.cb-raised { flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 78px; padding: 0; color: #fff; font-weight: 650; font-size: 14px; }
+.cb-raised { width: 100%; height: 78px; padding: 0; color: #fff; font-weight: 650; font-size: 14px; }
 .cb-face { position: absolute; inset: 3px 4px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; }
 .cb-raised .cb-face { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25); }
 /* Emoji icons take the font size; vector icons have their own size. */
@@ -1363,7 +1373,7 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-raised .cb-icon svg, .cb-pill .cb-icon svg, .cb-round .cb-cap svg { color: #fff; }
 
 /* Keycap */
-.cb-keycap { flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 78px; padding: 0; color: #2f3140; font-weight: 600; font-size: 13.5px; }
+.cb-keycap { width: 100%; height: 78px; padding: 0; color: #2f3140; font-weight: 600; font-size: 13.5px; }
 .dark .cb-keycap { color: #ececf3; }
 .cb-keycap .cb-icon svg { color: var(--c); }
 .cb-keycap .cb-tag { background: var(--c); }
@@ -1383,7 +1393,7 @@ body.block-dragging .prosemirror-dropcursor-inline {
 
 /* Card: a coloured card holding keycaps (key text or the icon), then the label. */
 .cb-card {
-  flex: 1 1 160px; max-width: 240px; min-width: 140px; height: 124px; padding: 14px 14px 12px;
+  width: 100%; height: 124px; padding: 14px 14px 12px;
   display: flex; flex-direction: column; justify-content: space-between; align-items: stretch;
   border-radius: 10px; border: 1px solid color-mix(in srgb, var(--c) 45%, #fff);
   background: color-mix(in srgb, var(--c) 34%, #fff);

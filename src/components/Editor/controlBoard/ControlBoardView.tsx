@@ -10,7 +10,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ICON_COLORS } from '@/lib/techIcons'
 import { SHELLS, effectiveShell, shellsFor } from '@/lib/terminal'
-import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, newButton, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
+import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, newButton, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
 
@@ -126,7 +126,7 @@ function ViewChoice({ value, onChange, color, inherit }: { value: ButtonView | n
 
 /** Control board: buttons that run hidden commands, one shared output area; Edit board to change it. */
 export function ControlBoardView({ node, updateAttributes, editor, selected, getPos }: NodeViewProps) {
-  const a = node.attrs as { title: string; style: ButtonStyle; view: ButtonView; shell: string | null; cwd: string; lastButton: string; output: string; exitCode: number | null; ranAt: number | null; durationMs: number | null; trusted: boolean }
+  const a = node.attrs as { title: string; style: ButtonStyle; view: ButtonView; size: number; shell: string | null; cwd: string; lastButton: string; output: string; exitCode: number | null; ranAt: number | null; durationMs: number | null; trusted: boolean }
   const buttons = normalizeButtons(node.attrs.buttons)
   const platform = api.platform
   const editable = editor.isEditable
@@ -157,6 +157,30 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const setButtons = (next: BoardButton[]) => updateAttributes({ buttons: next, trusted: true })
   const patch = (id: string, p: Partial<BoardButton>) => setButtons(current().map((b) => (b.id === id ? { ...b, ...p } : b)))
   const styleOf = (b: BoardButton) => b.style ?? a.style
+  // While dragging a resize handle: the size shown, saved when the mouse is released.
+  const [resizing, setResizing] = useState<{ id: string; size: number } | null>(null)
+  const sizeOf = (b: BoardButton): number => (resizing?.id === b.id ? resizing.size : (b.size ?? a.size ?? 1))
+  const startResize = (e: React.PointerEvent, b: BoardButton) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const start = sizeOf(b)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let size = start
+    const move = (ev: PointerEvent) => {
+      // Dragging right/down grows the button, left/up shrinks it.
+      size = clampSize(start * (1 + (ev.clientX - x0 + ev.clientY - y0) / 260))
+      setResizing({ id: b.id, size })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setResizing(null)
+      if (size !== start) patch(b.id, { size })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const viewOf = (b: BoardButton): ButtonView => b.view ?? (a.view === 'flat' ? 'flat' : 'top')
   const shellOf = (b: BoardButton) => effectiveShell(b.shell ?? a.shell, platform)
 
@@ -221,6 +245,9 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             </select>
             <span className="opacity-60">Look</span>
             <ViewChoice value={a.view === 'flat' ? 'flat' : 'top'} color="blue" onChange={(v) => updateAttributes({ view: v ?? 'top' })} />
+            <span className="opacity-60">Size</span>
+            <input type="range" aria-label="Board button size" min={MIN_SIZE * 100} max={MAX_SIZE * 100} step={5} value={Math.round((a.size ?? 1) * 100)} onChange={(e) => updateAttributes({ size: clampSize(Number(e.target.value) / 100) })} className="w-[90px]" />
+            <span className="w-9 tabular-nums opacity-60">{Math.round((a.size ?? 1) * 100)}%</span>
             <span className="opacity-60">Shell</span>
             <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
               {shellsFor(platform).map((s) => (
@@ -258,17 +285,37 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
       {/* Buttons */}
       <div contentEditable={false} className={cn('cb-grid', editing && 'cb-editing')}>
         {buttons.map((b) => (
-          <BoardButtonFace
-            key={b.id}
-            button={b}
-            style={styleOf(b)}
-            view={viewOf(b)}
-            running={runningId === b.id && run.running}
-            waiting={!editing && run.running && runningId !== b.id}
-            selected={editing && selectedId === b.id}
-            title={editing ? 'Edit this button' : b.label}
-            onPress={() => (editing ? setSelectedId(b.id === selectedId ? null : b.id) : press(b))}
-          />
+          <div key={b.id} className="cb-slot" data-style={styleOf(b)} data-size={sizeOf(b)} style={{ zoom: sizeOf(b) }}>
+            <BoardButtonFace
+              button={b}
+              style={styleOf(b)}
+              view={viewOf(b)}
+              running={runningId === b.id && run.running}
+              waiting={!editing && run.running && runningId !== b.id}
+              selected={editing && selectedId === b.id}
+              title={editing ? 'Edit this button' : b.label}
+              onPress={() => (editing ? setSelectedId(b.id === selectedId ? null : b.id) : press(b))}
+            />
+            {editing && selectedId === b.id && (
+              <span
+                role="slider"
+                aria-label="Resize button"
+                aria-valuemin={MIN_SIZE * 100}
+                aria-valuemax={MAX_SIZE * 100}
+                aria-valuenow={Math.round(sizeOf(b) * 100)}
+                tabIndex={0}
+                title="Drag to resize"
+                className="cb-resize"
+                onPointerDown={(e) => startResize(e, b)}
+                onKeyDown={(e) => {
+                  const step = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1 }[e.key]
+                  if (step === undefined) return
+                  e.preventDefault()
+                  patch(b.id, { size: clampSize(sizeOf(b) + step) })
+                }}
+              />
+            )}
+          </div>
         ))}
         {editing && buttons.length < MAX_BUTTONS && (
           <button type="button" onClick={add} className="cb-add">
@@ -339,6 +386,19 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
 
           <span className="opacity-60">Look</span>
           <ViewChoice value={sel.view} onChange={(v) => patch(sel.id, { view: v })} color={sel.color} inherit={a.view === 'flat' ? 'flat' : 'top'} />
+
+          <span className="opacity-60">Size</span>
+          <div className="flex items-center gap-2">
+            <input type="range" aria-label="Button size" min={MIN_SIZE * 100} max={MAX_SIZE * 100} step={5} value={Math.round(sizeOf(sel) * 100)} onChange={(e) => patch(sel.id, { size: clampSize(Number(e.target.value) / 100) })} className="w-[160px]" />
+            <span className="w-10 text-xs tabular-nums opacity-70">{Math.round(sizeOf(sel) * 100)}%</span>
+            {sel.size !== null ? (
+              <button type="button" onClick={() => patch(sel.id, { size: null })} className="rounded px-1.5 py-0.5 text-xs opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
+                Use board size
+              </button>
+            ) : (
+              <span className="text-xs opacity-50">Board size · or drag the corner handle</span>
+            )}
+          </div>
 
           {styleOf(sel) === 'card' && (
             <>

@@ -3,7 +3,7 @@ import { withBlockBoundary } from '@/components/ui/ErrorBoundary'
 import { insertBlockAtCursor } from '../mermaid/MermaidNode'
 import { ControlBoardView } from './ControlBoardView'
 import { MAX_SAVED_OUTPUT, isShell } from '@/lib/terminal'
-import { isButtonStyle, normalizeButtons, readView } from '@/lib/controlBoard'
+import { isButtonStyle, normalizeButtons, readSize, readView } from '@/lib/controlBoard'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -43,6 +43,8 @@ export const ControlBoardNode = Node.create({
       style: { default: 'raised', parseHTML: (el) => (isButtonStyle(el.getAttribute('data-style')) ? el.getAttribute('data-style') : 'raised'), renderHTML: (a) => ({ 'data-style': a.style }) },
       /** Look (3D top view or flat) of buttons that don't choose their own. */
       view: { default: 'top', parseHTML: (el) => readView(el.getAttribute('data-view')) ?? 'top', renderHTML: (a) => ({ 'data-view': a.view }) },
+      /** Size of buttons that don't choose their own (1 = normal). */
+      size: { default: 1, parseHTML: (el) => readSize(Number(el.getAttribute('data-size') ?? 1)) ?? 1, renderHTML: (a) => (a.size !== 1 ? { 'data-size': String(a.size) } : {}) },
       /** Shell and folder for buttons that don't choose their own (null: the system's usual shell). */
       shell: { default: null, parseHTML: (el) => (isShell(el.getAttribute('data-shell')) ? el.getAttribute('data-shell') : null), renderHTML: (a) => (a.shell ? { 'data-shell': a.shell } : {}) },
       cwd: { default: '', parseHTML: (el) => el.getAttribute('data-cwd') ?? '', renderHTML: (a) => (a.cwd ? { 'data-cwd': a.cwd } : {}) },

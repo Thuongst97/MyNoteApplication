@@ -39,6 +39,8 @@ export interface BoardButton {
   style: ButtonStyle | null
   /** null: the board's look (3D or flat). */
   view: ButtonView | null
+  /** Size (1 = normal, 0.5–2.5); null: the board's size. */
+  size: number | null
   /** Card buttons: keys shown on the keycaps, "+" between keys (e.g. "Ctrl+1"); empty: the icon. */
   keys: string
   command: string
@@ -51,6 +53,13 @@ export interface BoardButton {
 }
 
 export const MAX_BUTTONS = 60
+export const MIN_SIZE = 0.5
+export const MAX_SIZE = 2.5
+/** A size between 50% and 250%, in 5% steps; null when not a number. */
+export function clampSize(n: number): number {
+  return Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, n)) * 20) / 20
+}
+export const readSize = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? clampSize(v) : null)
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
 
 /** A button read from stored or pasted data: unknown fields dropped, every value checked. */
@@ -65,6 +74,7 @@ export function normalizeButton(raw: unknown): BoardButton | null {
     style: isButtonStyle(b.style) ? b.style : null,
     view: readView(b.view),
     keys: str(b.keys, 40),
+    size: readSize(b.size),
     command: str(b.command, MAX_COMMAND),
     shell: isShell(b.shell) ? b.shell : null,
     cwd: str(b.cwd, 1000),
@@ -85,7 +95,7 @@ export function normalizeButtons(raw: unknown): BoardButton[] {
 /** Colours for new buttons, in turn, so a board starts colourful. */
 const NEW_COLORS: IconColor[] = ['blue', 'green', 'teal', 'purple', 'orange', 'pink', 'gray', 'red']
 export function newButton(index: number): BoardButton {
-  return { id: newId(), label: `Button ${index + 1}`, icon: '▶️', color: NEW_COLORS[index % NEW_COLORS.length], style: null, view: null, keys: '', command: '', shell: null, cwd: '', confirm: false }
+  return { id: newId(), label: `Button ${index + 1}`, icon: '▶️', color: NEW_COLORS[index % NEW_COLORS.length], style: null, view: null, size: null, keys: '', command: '', shell: null, cwd: '', confirm: false }
 }
 
 /** Plain text of a board (search, copy as text): title, then each button's label and command. */

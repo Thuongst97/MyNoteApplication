@@ -44,7 +44,7 @@ Drag blocks with the ⋮⋮ handle, nest pages as deep as you like, and drag pag
 - **Links between pages:** type `@` or `[[` to link a page, link to a single block, see backlinks, and explore everything in the **Graph view**.
 - **Find anything:** `Ctrl+F` in a page, or `Ctrl+Shift+F` across all your pages.
 - **Terminal blocks:** type `/terminal` (or `/powershell`), note a command and press **Run**: the output appears right under it and is saved with the page. PowerShell, Command Prompt, Bash and Zsh; choose the folder it runs in; **Stop** ends long commands. Commands from imported or pasted pages ask before they run.
-- **Control boards:** type `/control board` to make a panel of buttons that each run a hidden command, with one output area under them. Buttons are 3D keys seen from above (or flat): Card (a coloured card with keycaps like `Ctrl` `1`), Colour key, Keycap, Round or Pill, with your colour, icon and label; risky ones can ask first.
+- **Control boards:** type `/control board` to make a panel of buttons that each run a hidden command, with one output area under them. Buttons are 3D keys seen from above (or flat): Card (a coloured card with keycaps like `Ctrl` `1`), Colour key, Keycap, Round or Pill, with your colour, icon, label and size (drag the corner to resize); risky ones can ask first.
 - **Emoji and tech icons:** search all 1,800+ emoji, plus 200+ vector tech icons (network, database, USB, software…) and protocol badges (CAN, SOME/IP, MQTT, USB…) in 9 colours, for page icons, callouts and text. In text, type `:` and a word (`:can`, `:rocket`) or press `Ctrl+;`.
 
 ### 🧭 Diagram: from text or by hand

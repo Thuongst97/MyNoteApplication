@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { ControlBoardNode } from '@/components/Editor/controlBoard/ControlBoardNode'
 import { splitKeys } from '@/components/Editor/controlBoard/ControlBoardView'
 import { filterSlashCommands } from '@/components/Editor/slashCommands'
-import { normalizeButton, normalizeButtons, newButton, MAX_BUTTONS } from '@/lib/controlBoard'
+import { clampSize, normalizeButton, normalizeButtons, newButton, MAX_BUTTONS } from '@/lib/controlBoard'
 import { docToMarkdown } from '@/lib/toMarkdown'
 import { docToText } from '@/lib/docText'
 import { untrustScripts } from '@/lib/untrust'
@@ -200,6 +200,53 @@ describe('control board: 3D top view, flat, and card buttons', () => {
     expect(copy.view).toBe('flat')
     expect(copy.buttons[0]).toMatchObject({ view: 'flat', keys: 'F5' })
     expect(makeEditor('<div data-type="control-board" data-view="perspective-left"></div>').getJSON().content![0].attrs!.view).toBe('top')
+  })
+})
+
+describe('control board: button size', () => {
+  it('sizes are kept between 50% and 250% in 5% steps', () => {
+    expect(clampSize(0.1)).toBe(0.5)
+    expect(clampSize(9)).toBe(2.5)
+    expect(clampSize(1.234)).toBe(1.25)
+    expect(normalizeButton({ size: 'big' })!.size).toBeNull()
+    expect(normalizeButton({ size: 1.5 })!.size).toBe(1.5)
+  })
+
+  it('drag the corner handle to resize the selected button; saved when released', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    press('Edit board')
+    press('A')
+    const handle = screen.getByRole('slider', { name: 'Resize button' })
+    fireEvent.pointerDown(handle, { clientX: 100, clientY: 100 })
+    act(() => void window.dispatchEvent(new MouseEvent('pointermove', { clientX: 165, clientY: 165 })))
+    // Live preview while dragging, nothing saved yet.
+    expect(document.querySelector('[data-board-button="a"]')!.parentElement!.getAttribute('data-size')).toBe('1.5')
+    expect(attrs().buttons[0].size ?? null).toBeNull()
+    act(() => void window.dispatchEvent(new MouseEvent('pointerup')))
+    expect(attrs().buttons[0].size).toBe(1.5)
+    // Arrow keys on the handle resize in 10% steps.
+    fireEvent.keyDown(await screen.findByRole('slider', { name: 'Resize button' }), { key: 'ArrowDown' })
+    expect(attrs().buttons[0].size).toBe(1.4)
+  })
+
+  it('size sliders: per button (with "Use board size") and for the whole board', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    press('Edit board')
+    fireEvent.change(screen.getByLabelText('Board button size'), { target: { value: '80' } })
+    expect(attrs().size).toBe(0.8)
+    await waitFor(() => expect(document.querySelector('[data-board-button="b"]')!.parentElement!.getAttribute('data-size')).toBe('0.8'))
+    press('A')
+    fireEvent.change(screen.getByLabelText('Button size'), { target: { value: '200' } })
+    expect(attrs().buttons[0].size).toBe(2)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use board size' }))
+    expect(attrs().buttons[0].size).toBeNull()
+  })
+
+  it('sizes survive copy and paste', () => {
+    const e = makeEditor({ type: 'doc', content: [{ type: 'controlBoard', attrs: { size: 1.3, buttons: [btn('a', 'A', { size: 0.7 })] } }] })
+    const copy = makeEditor(e.getHTML()).getJSON().content![0].attrs!
+    expect(copy.size).toBe(1.3)
+    expect(copy.buttons[0].size).toBe(0.7)
   })
 })
 
