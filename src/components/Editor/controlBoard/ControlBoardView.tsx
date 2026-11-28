@@ -10,7 +10,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ICON_COLORS } from '@/lib/techIcons'
 import { SHELLS, effectiveShell, shellsFor } from '@/lib/terminal'
-import { BUTTON_COLORS, BUTTON_STYLES, MAX_BUTTONS, newButton, normalizeButtons, type BoardButton, type ButtonStyle } from '@/lib/controlBoard'
+import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, newButton, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
 
@@ -18,6 +18,7 @@ type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
 export function BoardButtonFace({
   button,
   style,
+  view = 'front',
   running,
   waiting,
   selected,
@@ -26,6 +27,7 @@ export function BoardButtonFace({
 }: {
   button: BoardButton
   style: ButtonStyle
+  view?: ButtonView
   running?: boolean
   waiting?: boolean
   selected?: boolean
@@ -39,6 +41,7 @@ export function BoardButtonFace({
       type="button"
       data-board-button={button.id}
       data-style={style}
+      data-view={view}
       aria-label={label}
       title={title}
       disabled={waiting}
@@ -63,9 +66,40 @@ export function BoardButtonFace({
   )
 }
 
+/**
+ * The 3D view gallery (like PowerPoint's 3-D rotation presets): a small preview of the button in
+ * each view. `inherit` adds a first choice that follows the board.
+ */
+function ViewGallery({ value, onChange, color, style, inherit }: { value: ButtonView | null; onChange: (v: ButtonView | null) => void; color: BoardButton['color']; style: ButtonStyle; inherit?: ButtonView }) {
+  const choices: Array<ButtonView | null> = [...(inherit ? [null] : []), ...(Object.keys(BUTTON_VIEWS) as ButtonView[])]
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={inherit ? 'Button 3D view' : 'Board 3D view'}>
+      {choices.map((v) => {
+        const shown = v ?? inherit!
+        const name = v ? BUTTON_VIEWS[v] : `Board (${BUTTON_VIEWS[inherit!]})`
+        return (
+          <button
+            key={v ?? 'board'}
+            type="button"
+            role="radio"
+            aria-checked={value === v}
+            aria-label={name}
+            title={name}
+            onClick={() => onChange(v)}
+            className={cn('flex w-[76px] flex-col items-center gap-1 rounded-md border px-1 pb-1 pt-2.5 text-[10px] leading-tight', value === v ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-200' : 'border-black/10 hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10')}
+          >
+            <span aria-hidden className={cn('cb-btn cb-preview', `cb-${style === 'round' || style === 'pill' ? 'raised' : style}`)} data-view={shown} style={{ ['--c' as string]: ICON_COLORS[color] }} />
+            <span className="mt-1 text-center">{v ? BUTTON_VIEWS[v].replace(' (no 3D)', '') : 'Board'}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** Control board: buttons that run hidden commands, one shared output area; Edit board to change it. */
 export function ControlBoardView({ node, updateAttributes, editor, selected, getPos }: NodeViewProps) {
-  const a = node.attrs as { title: string; style: ButtonStyle; shell: string | null; cwd: string; lastButton: string; output: string; exitCode: number | null; ranAt: number | null; durationMs: number | null; trusted: boolean }
+  const a = node.attrs as { title: string; style: ButtonStyle; view: ButtonView; shell: string | null; cwd: string; lastButton: string; output: string; exitCode: number | null; ranAt: number | null; durationMs: number | null; trusted: boolean }
   const buttons = normalizeButtons(node.attrs.buttons)
   const platform = api.platform
   const editable = editor.isEditable
@@ -96,6 +130,9 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const setButtons = (next: BoardButton[]) => updateAttributes({ buttons: next, trusted: true })
   const patch = (id: string, p: Partial<BoardButton>) => setButtons(current().map((b) => (b.id === id ? { ...b, ...p } : b)))
   const styleOf = (b: BoardButton) => b.style ?? a.style
+  const viewOf = (b: BoardButton): ButtonView => b.view ?? a.view ?? 'front'
+  const [boardViewOpen, setBoardViewOpen] = useState(false)
+  const boardViewRef = useRef<HTMLButtonElement>(null)
   const shellOf = (b: BoardButton) => effectiveShell(b.shell ?? a.shell, platform)
 
   const execute = (b: BoardButton) => {
@@ -157,6 +194,22 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
                 </option>
               ))}
             </select>
+            <span className="opacity-60">3D view</span>
+            <button ref={boardViewRef} type="button" aria-label="Board 3D view picker" onClick={() => setBoardViewOpen((o) => !o)} className={field}>
+              {BUTTON_VIEWS[a.view ?? 'front']} ▾
+            </button>
+            <Popover open={boardViewOpen} onClose={() => setBoardViewOpen(false)} anchor={boardViewRef} className="w-[420px] p-2">
+              <div className="mb-1.5 px-1 text-[11px] font-medium opacity-60">3D view for buttons that don&rsquo;t choose their own</div>
+              <ViewGallery
+                value={a.view ?? 'front'}
+                color="blue"
+                style={a.style}
+                onChange={(v) => {
+                  updateAttributes({ view: v ?? 'front' })
+                  setBoardViewOpen(false)
+                }}
+              />
+            </Popover>
             <span className="opacity-60">Shell</span>
             <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
               {shellsFor(platform).map((s) => (
@@ -198,6 +251,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             key={b.id}
             button={b}
             style={styleOf(b)}
+            view={viewOf(b)}
             running={runningId === b.id && run.running}
             waiting={!editing && run.running && runningId !== b.id}
             selected={editing && selectedId === b.id}
@@ -271,6 +325,9 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
               </button>
             ))}
           </div>
+
+          <span className="self-start pt-2 opacity-60">3D view</span>
+          <ViewGallery value={sel.view} onChange={(v) => patch(sel.id, { view: v })} color={sel.color} style={styleOf(sel)} inherit={a.view ?? 'front'} />
 
           <span className="self-start pt-1 opacity-60">Command</span>
           <div className="rounded-md border border-black/10 bg-[#f7f6f3] px-2 py-1.5 dark:border-white/15 dark:bg-[#1f1f1f]">

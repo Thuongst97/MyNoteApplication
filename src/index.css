@@ -1287,15 +1287,26 @@ body.block-dragging .prosemirror-dropcursor-inline {
   color: #e6e6e6;
 }
 
-/* ---------- Control board buttons (--c: the button's colour) ---------- */
-.cb-grid { display: flex; flex-wrap: wrap; gap: 14px; padding: 16px; align-items: center; }
+/* ---------- Control board buttons ----------
+ * --c: the button's colour. The 3D view (data-view) sets how the button is turned (--view) and
+ * which way its thickness shows (--ex, --ey: like PowerPoint's 3-D rotation presets). Pressing
+ * sinks the button along its thickness. data-view="flat": no depth, gloss or shadow.
+ */
+.cb-grid { display: flex; flex-wrap: wrap; gap: 16px; padding: 18px; align-items: center; }
 .cb-btn {
   --d: color-mix(in srgb, var(--c) 72%, #000);
+  --view: none;
+  --ex: 0px;
+  --ey: 5px;
+  --lift: 0px;
+  --depth: calc(var(--ex) * 0.34) calc(var(--ey) * 0.34) 0 var(--d), calc(var(--ex) * 0.67) calc(var(--ey) * 0.67) 0 var(--d), var(--ex) var(--ey) 0 var(--d);
+  --sink: translate(calc(var(--ex) * 0.8), calc(var(--ey) * 0.8));
   position: relative;
   font: inherit;
   cursor: pointer;
   user-select: none;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+  transform: var(--view) translateY(var(--lift));
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease, background 0.12s ease;
 }
 .cb-btn:focus-visible { outline: 3px solid rgba(35, 131, 226, 0.5); outline-offset: 3px; }
 .cb-btn:disabled { cursor: default; filter: grayscale(0.85) opacity(0.5); }
@@ -1305,69 +1316,101 @@ body.block-dragging .prosemirror-dropcursor-inline {
 @keyframes cb-blink { 50% { opacity: 0.35; } }
 .cb-tag { position: absolute; top: 5px; right: 7px; font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.22); color: #fff; text-shadow: none; }
 
-/* Raised 3D: glossy, a thick edge and a shadow; lifts on hover, sinks when pressed. */
+/* 3D views (PowerPoint-like presets). */
+.cb-btn[data-view='perspective-above'] { --view: perspective(420px) rotateX(26deg); --ey: 8px; }
+.cb-btn[data-view='perspective-below'] { --view: perspective(420px) rotateX(-24deg); --ey: -6px; }
+.cb-btn[data-view='perspective-left'] { --view: perspective(420px) rotateY(26deg); --ex: -7px; --ey: 3px; }
+.cb-btn[data-view='perspective-right'] { --view: perspective(420px) rotateY(-26deg); --ex: 7px; --ey: 3px; }
+.cb-btn[data-view='isometric-left'] { --view: rotateX(36deg) rotateZ(-16deg) scale(0.9); --ex: 4px; --ey: 7px; }
+.cb-btn[data-view='isometric-right'] { --view: rotateX(36deg) rotateZ(16deg) scale(0.9); --ex: -4px; --ey: 7px; }
+.cb-btn[data-view='oblique-left'] { --ex: -6px; --ey: 6px; }
+.cb-btn[data-view='oblique-right'] { --ex: 6px; --ey: 6px; }
+
+/* Raised 3D: glossy, with thickness and a shadow; lifts on hover, sinks when pressed. */
 .cb-raised {
   flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 74px; padding: 0 12px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   border-radius: 14px; border: 1px solid color-mix(in srgb, var(--d) 75%, #000);
   color: #fff; font-weight: 650; font-size: 14px; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
   background: linear-gradient(180deg, color-mix(in srgb, var(--c) 80%, #fff) 0%, var(--c) 55%, color-mix(in srgb, var(--c) 88%, #000) 100%);
-  box-shadow: 0 5px 0 var(--d), 0 9px 14px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  transform: translateY(-3px);
+  box-shadow: var(--depth), calc(var(--ex) * 1.2) calc(var(--ey) + 6px) 14px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  --lift: -3px;
 }
 .cb-raised .cb-icon { font-size: 22px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
-.cb-raised .cb-icon svg { color: #fff; }
-.cb-raised:not(:disabled):hover { filter: brightness(1.06); transform: translateY(-4px); box-shadow: 0 6px 0 var(--d), 0 12px 18px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
-.cb-raised:not(:disabled):active { transform: translateY(2px); box-shadow: 0 0 0 var(--d), 0 2px 4px rgba(0, 0, 0, 0.2), inset 0 2px 6px rgba(0, 0, 0, 0.25); }
-.cb-raised.cb-running { box-shadow: 0 5px 0 var(--d), 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent), 0 9px 14px rgba(0, 0, 0, 0.18); }
+.cb-raised .cb-icon svg, .cb-pill .cb-icon svg, .cb-round .cb-cap svg { color: #fff; }
+.cb-raised:not(:disabled):hover { filter: brightness(1.06); --lift: -4px; }
+.cb-raised:not(:disabled):active { transform: var(--view) var(--sink); box-shadow: 0 0 0 var(--d), 0 2px 4px rgba(0, 0, 0, 0.2), inset 0 2px 6px rgba(0, 0, 0, 0.25); }
+.cb-raised.cb-running { box-shadow: var(--depth), 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent), 0 9px 14px rgba(0, 0, 0, 0.18); }
 
-/* Keycap: a calm key; colour on the edge and around the icon. */
+/* Keycap: a calm key; colour on its edge and around the icon. */
 .cb-keycap {
+  --d: color-mix(in srgb, var(--c) 78%, #000);
+  --ey: 4px;
   flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 74px; padding: 0 12px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   border-radius: 14px; color: #37352f; font-weight: 600; font-size: 13.5px;
-  background: linear-gradient(180deg, #fff, #f1f0ec);
-  border: 1px solid rgba(0, 0, 0, 0.12); border-bottom: 4px solid var(--d);
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 #fff;
+  background: linear-gradient(180deg, #fff, #f1f0ec); border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: var(--depth), calc(var(--ex) * 1.2) calc(var(--ey) + 6px) 12px rgba(0, 0, 0, 0.1), inset 0 1px 0 #fff;
 }
+.cb-keycap[data-view='perspective-above'] { --ey: 7px; }
 .cb-keycap .cb-icon { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; background: color-mix(in srgb, var(--c) 16%, #fff); }
 .cb-keycap .cb-icon svg { color: var(--c); }
 .cb-keycap:not(:disabled):hover { background: #fff; }
-.cb-keycap:not(:disabled):active { transform: translateY(3px); border-bottom-width: 1px; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.12); }
-.cb-keycap.cb-running { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
+.cb-keycap:not(:disabled):active { transform: var(--view) var(--sink); box-shadow: 0 0 0 var(--d), inset 0 2px 5px rgba(0, 0, 0, 0.12); }
+.cb-keycap.cb-running { box-shadow: var(--depth), 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
 .cb-keycap .cb-tag { background: color-mix(in srgb, var(--c) 85%, #000); }
-.dark .cb-keycap { color: #e6e6e6; background: linear-gradient(180deg, #3a3a3a, #2c2c2c); border-color: rgba(255, 255, 255, 0.1); border-bottom-color: var(--c); box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.dark .cb-keycap { color: #e6e6e6; background: linear-gradient(180deg, #3a3a3a, #2c2c2c); border-color: rgba(255, 255, 255, 0.1); box-shadow: var(--depth), 0 8px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .dark .cb-keycap .cb-icon { background: color-mix(in srgb, var(--c) 30%, #2c2c2c); }
 .dark .cb-keycap:not(:disabled):hover { background: #3d3d3d; }
 
 /* Round: an arcade button in a ring, label underneath. */
-.cb-round { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 6px 0 2px; background: none; border: 0; font-size: 12.5px; font-weight: 600; color: inherit; }
+.cb-round { --ey: 6px; --ring: #e3e1db; --ring-d: #cfccc4; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 6px 0 2px; background: none; border: 0; font-size: 12.5px; font-weight: 600; color: inherit; }
+.dark .cb-round { --ring: #3a3a3a; --ring-d: #2a2a2a; }
 .cb-round .cb-cap {
   width: 70px; height: 70px; border-radius: 50%; font-size: 28px;
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, #fff) 0%, var(--c) 45%, color-mix(in srgb, var(--c) 80%, #000) 100%);
-  box-shadow: 0 6px 0 var(--d), 0 10px 16px rgba(0, 0, 0, 0.25), inset 0 2px 2px rgba(255, 255, 255, 0.5), 0 0 0 6px #e3e1db, 0 7px 0 6px #cfccc4;
+  box-shadow: var(--depth), calc(var(--ex) * 1.3) calc(var(--ey) + 4px) 16px rgba(0, 0, 0, 0.25), inset 0 2px 2px rgba(255, 255, 255, 0.5), 0 0 0 6px var(--ring), var(--ex) calc(var(--ey) + 1px) 0 6px var(--ring-d);
   transition: transform 0.08s ease, box-shadow 0.08s ease;
 }
-.cb-round .cb-cap svg { color: #fff; }
-.dark .cb-round .cb-cap { box-shadow: 0 6px 0 var(--d), 0 10px 16px rgba(0, 0, 0, 0.45), inset 0 2px 2px rgba(255, 255, 255, 0.4), 0 0 0 6px #3a3a3a, 0 7px 0 6px #2a2a2a; }
 .cb-round:not(:disabled):hover .cb-cap { filter: brightness(1.08); }
-.cb-round:not(:disabled):active .cb-cap { transform: translateY(5px); box-shadow: 0 1px 0 var(--d), 0 2px 4px rgba(0, 0, 0, 0.25), inset 0 3px 6px rgba(0, 0, 0, 0.3), 0 0 0 6px #e3e1db, 0 2px 0 6px #cfccc4; }
+.cb-round:not(:disabled):active .cb-cap { transform: var(--sink); box-shadow: 0 0 0 var(--d), 0 2px 4px rgba(0, 0, 0, 0.25), inset 0 3px 6px rgba(0, 0, 0, 0.3), 0 0 0 6px var(--ring), calc(var(--ex) * 0.2) calc(var(--ey) * 0.2) 0 6px var(--ring-d); }
 .cb-round.cb-running .cb-cap { animation: cb-glow 1.2s ease-in-out infinite; }
 @keyframes cb-glow { 50% { filter: brightness(1.25); } }
 .cb-round .cb-led { top: 0; right: 14px; }
 
 /* Pill: small and compact. */
 .cb-pill {
+  --ey: 2px;
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; max-width: 240px;
   border-radius: 18px; border: 1px solid color-mix(in srgb, var(--d) 80%, #000);
   color: #fff; font-weight: 600; font-size: 13px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--c) 85%, #fff), var(--c));
-  box-shadow: 0 2px 0 var(--d), 0 3px 6px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--depth), calc(var(--ex) * 1.2) calc(var(--ey) + 2px) 6px rgba(0, 0, 0, 0.15);
 }
-.cb-pill .cb-icon svg { color: #fff; }
+.cb-pill[data-view^='perspective'], .cb-pill[data-view^='isometric'], .cb-pill[data-view^='oblique'] { --ey: 4px; }
+.cb-pill[data-view='perspective-left'], .cb-pill[data-view='oblique-left'] { --ex: -4px; }
+.cb-pill[data-view='perspective-right'], .cb-pill[data-view='oblique-right'] { --ex: 4px; }
 .cb-pill:not(:disabled):hover { filter: brightness(1.07); }
-.cb-pill:not(:disabled):active { transform: translateY(2px); box-shadow: 0 0 0 var(--d), inset 0 2px 4px rgba(0, 0, 0, 0.2); }
+.cb-pill:not(:disabled):active { transform: var(--view) var(--sink); box-shadow: 0 0 0 var(--d), inset 0 2px 4px rgba(0, 0, 0, 0.2); }
 .cb-pill .cb-led { position: static; margin-left: 2px; }
+
+/* Flat: no depth, gloss or shadow (any type). */
+.cb-btn[data-view='flat'] { --view: none; --lift: 0px; text-shadow: none; filter: none; }
+.cb-btn[data-view='flat']:is(.cb-raised, .cb-pill) { background: var(--c); border-color: transparent; box-shadow: none; }
+.cb-btn[data-view='flat']:is(.cb-raised, .cb-pill):not(:disabled):hover { background: color-mix(in srgb, var(--c) 88%, #000); }
+.cb-btn[data-view='flat'].cb-keycap { background: #fff; box-shadow: none; border: 1.5px solid color-mix(in srgb, var(--c) 45%, #fff); }
+.dark .cb-btn[data-view='flat'].cb-keycap { background: #2c2c2c; border-color: color-mix(in srgb, var(--c) 55%, #2c2c2c); }
+.cb-btn[data-view='flat'].cb-keycap:not(:disabled):hover { background: color-mix(in srgb, var(--c) 8%, #fff); }
+.dark .cb-btn[data-view='flat'].cb-keycap:not(:disabled):hover { background: color-mix(in srgb, var(--c) 14%, #2c2c2c); }
+.cb-btn[data-view='flat'].cb-round .cb-cap { background: var(--c); box-shadow: none; }
+.cb-btn[data-view='flat'].cb-round:not(:disabled):hover .cb-cap { background: color-mix(in srgb, var(--c) 88%, #000); filter: none; }
+.cb-btn[data-view='flat']:not(:disabled):active, .cb-btn[data-view='flat'].cb-round:not(:disabled):active .cb-cap { transform: scale(0.96); box-shadow: none; }
+.cb-btn[data-view='flat'].cb-running { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
+.cb-btn[data-view='flat'].cb-round.cb-running { box-shadow: none; }
+
+/* Small previews in the 3D view gallery. */
+.cb-btn.cb-preview { flex: none; width: 58px; min-width: 0; height: 34px; padding: 0; gap: 0; font-size: 10px; border-radius: 8px; pointer-events: none; }
+.cb-btn.cb-preview.cb-keycap { border-radius: 8px; }
 
 /* Edit mode: buttons are outlined; the one being edited is highlighted. */
 .cb-editing .cb-btn { outline: 2px dashed rgba(127, 127, 127, 0.45); outline-offset: 4px; }

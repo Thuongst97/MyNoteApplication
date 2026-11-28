@@ -40,7 +40,9 @@ describe('control board data', () => {
     expect(twins[0].id).not.toBe(twins[1].id)
     expect(normalizeButtons(Array.from({ length: 80 }, (_, i) => ({ id: `b${i}` })))).toHaveLength(MAX_BUTTONS)
     expect(normalizeButtons('nope')).toEqual([])
-    expect(newButton(1)).toMatchObject({ label: 'Button 2', color: 'green', command: '' })
+    expect(newButton(1)).toMatchObject({ label: 'Button 2', color: 'green', command: '', view: null })
+    expect(normalizeButton({ view: 'isometric-left' })!.view).toBe('isometric-left')
+    expect(normalizeButton({ view: 'upside-down' })!.view).toBeNull()
   })
 })
 
@@ -149,6 +151,37 @@ describe('control board: edit', () => {
     expect(attrs().buttons.map((b: { label: string }) => b.label)).toEqual(['B', 'A'])
     press('Done')
     expect(screen.queryByLabelText('Board title')).toBeNull()
+  })
+})
+
+describe('control board: 3D views and flat buttons', () => {
+  it('each button can have its own 3D view (or follow the board); the board view applies to the rest', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('front')
+    press('Edit board')
+    press('A')
+    const gallery = screen.getByRole('radiogroup', { name: 'Button 3D view' })
+    expect(within(gallery).getAllByRole('radio')).toHaveLength(11) // Board + flat + front + 8 views
+    fireEvent.click(within(gallery).getByRole('radio', { name: 'Isometric left' }))
+    expect(attrs().buttons[0].view).toBe('isometric-left')
+    await waitFor(() => expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('isometric-left'))
+    // Board default: Flat (no 3D) for buttons without their own view.
+    press('Board 3D view picker')
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Board 3D view' })).getByRole('radio', { name: 'Flat (no 3D)' }))
+    expect(attrs().view).toBe('flat')
+    await waitFor(() => expect(document.querySelector('[data-board-button="b"]')!.getAttribute('data-view')).toBe('flat'))
+    expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('isometric-left')
+    // Back to following the board.
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Button 3D view' })).getByRole('radio', { name: /^Board/ }))
+    expect(attrs().buttons[0].view).toBeNull()
+  })
+
+  it('the board view is kept when copied; unknown views fall back to Front', () => {
+    const e = makeEditor({ type: 'doc', content: [{ type: 'controlBoard', attrs: { view: 'perspective-left', buttons: [btn('a', 'A', { view: 'oblique-right' })] } }] })
+    const copy = makeEditor(e.getHTML()).getJSON().content![0].attrs!
+    expect(copy.view).toBe('perspective-left')
+    expect(copy.buttons[0].view).toBe('oblique-right')
+    expect(makeEditor('<div data-type="control-board" data-view="sideways"></div>').getJSON().content![0].attrs!.view).toBe('front')
   })
 })
 
