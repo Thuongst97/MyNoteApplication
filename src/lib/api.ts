@@ -109,6 +109,7 @@ function createBrowserApi(): ElectronAPI {
     terminal: { run: async () => ({ error: 'Running commands needs the desktop app.' }), kill: async () => false, onData: () => () => {}, onExit: () => () => {} },
     pageMenu: { setOnPage: () => {}, onCopyPage: () => () => {} },
     spellcheck: { set: () => {}, onTurnedOff: () => () => {} },
+    privacy: { setWebImages: () => {} },
     zoom: {
       // Plain browser: CSS zoom on the root element.
       get: () => Number(document.documentElement.style.zoom) || 1,

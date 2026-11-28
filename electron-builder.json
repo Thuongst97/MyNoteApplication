@@ -84,6 +84,10 @@
     {
       "from": "resources/icon.ico",
       "to": "icon.ico"
+    },
+    {
+      "from": "resources/dictionaries",
+      "to": "dictionaries"
     }
   ]
 }

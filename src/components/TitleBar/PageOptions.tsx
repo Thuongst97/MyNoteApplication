@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileUp, MoreHorizontal, MoveHorizontal, SpellCheck, Type } from 'lucide-react'
+import { FileUp, MoreHorizontal, MoveHorizontal, SpellCheck, Type, ImageDown } from 'lucide-react'
 import { PAGE_FONTS, pageFont } from '@/lib/pageFont'
 import { exportPageToFile } from '@/components/Editor/pageFiles'
 import { Popover } from '@/components/ui/Popover'
@@ -13,6 +13,8 @@ export function PageOptions({ pageId }: { pageId: string }) {
   const updatePageMeta = useAppStore((s) => s.updatePageMeta)
   const spellcheck = useAppStore((s) => s.spellcheck)
   const setSpellcheck = useAppStore((s) => s.setSpellcheck)
+  const webImages = useAppStore((s) => s.webImages)
+  const setWebImages = useAppStore((s) => s.setWebImages)
   const [open, setOpen] = useState(false)
   if (!page) return null
   const width = page.width ?? null
@@ -105,6 +107,14 @@ export function PageOptions({ pageId }: { pageId: string }) {
           <SpellCheck size={15} className="opacity-60" /> Spell check
           <span className="ml-auto text-[11px] opacity-45">all pages</span>
           <Switch checked={spellcheck} onChange={setSpellcheck} label="Spell check" />
+        </label>
+        <label
+          className="-mx-1 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-black/5 dark:hover:bg-white/10"
+          title="Off: pages never contact websites to show images from web addresses (the app stays offline). Pictures you add from files or paste as images are stored on this computer and always show."
+        >
+          <ImageDown size={15} className="opacity-60" /> Images from the web
+          <span className="ml-auto text-[11px] opacity-45">all pages</span>
+          <Switch checked={webImages} onChange={setWebImages} label="Images from the web" />
         </label>
         <button
           type="button"

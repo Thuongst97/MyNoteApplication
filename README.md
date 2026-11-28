@@ -158,7 +158,13 @@ Installing a new version over an old one **keeps all your notes**.
 Yes. Download it from the [Releases](https://github.com/Thuongst97/MyNoteApplication/releases/latest) page.
 
 **Does it need the internet?**
-No. Only two optional things go online: PlantUML diagrams (rendered by a PlantUML server you choose) and web pages where you turn on *Internet*.
+No. PremiumNote has no updates, accounts, analytics or crash reports, and spell check uses dictionaries that come with the app. It only goes online when you ask it to:
+- **PlantUML diagrams** are drawn by a PlantUML server (`https://www.plantuml.com/plantuml` unless you set your own).
+- **Browse libraries** opens `https://libraries.excalidraw.com` in a separate window; installing a library downloads that file.
+- **Web pages** whose *Internet* switch is on can load what their code asks for.
+- **Terminal blocks and control boards** run your commands (for example `ssh` to another computer).
+- **Images from the web** (off by default, in the page menu ⋯) shows images that pages link to on websites.
+- **Links** you click open in your browser.
 
 **Can I bring my notes from Notion, Obsidian or VS Code?**
 Paste Markdown and it becomes real blocks, or use **Import** to open `.md` files as pages.

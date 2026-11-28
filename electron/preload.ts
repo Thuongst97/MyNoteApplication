@@ -79,6 +79,9 @@ const api: ElectronAPI = {
       return () => ipcRenderer.removeListener('page:copy', listener)
     },
   },
+  privacy: {
+    setWebImages: (on: boolean) => ipcRenderer.send('privacy:web-images', on === true),
+  },
   spellcheck: {
     set: (on: boolean) => ipcRenderer.send('spellcheck:set', on === true),
     onTurnedOff: (cb) => {

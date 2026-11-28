@@ -18,6 +18,7 @@ import { contextMenuTemplate } from './contextMenu'
 import { translationWarning } from './archCheck'
 import { renderPlantUml } from './plantuml'
 import { TerminalRunner } from './terminal'
+import { NO_DICTIONARY_DOWNLOADS, blockRequest, installDictionaries } from './privacy'
 import { inlineAssetImages, safeSvgFile, singleImageSrc } from './clipboardRich'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -140,6 +141,14 @@ else {
 }
 
 // Must happen before the app is ready.
+// Spell check without downloading dictionaries from Google: the shipped ones are copied into
+// place before Chromium looks for them, and missing languages are never downloaded.
+installDictionaries(app.isPackaged ? path.join(process.resourcesPath, 'dictionaries') : path.join(process.env.APP_ROOT, 'resources', 'dictionaries'), app.getPath('userData'))
+app.on('session-created', (s) => s.setSpellCheckerDictionaryDownloadURL(NO_DICTIONARY_DOWNLOADS))
+
+/** "Load images from the web" (off by default: pages don't reach the internet on their own). */
+let allowWebImages = false
+
 protocol.registerSchemesAsPrivileged([
   { scheme: ASSET_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
   // Excalidraw fetch()es its fonts, which doesn't work for file:// URLs; the bundled fonts are
@@ -777,6 +786,20 @@ void app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) =>
     isPermissionAllowed(permission, details.requestingUrl || requestingOrigin, isApp),
   )
+  // Offline by design: requests from the app's pages to web addresses are stopped (see privacy.ts).
+  session.defaultSession.setSpellCheckerDictionaryDownloadURL(NO_DICTIONARY_DOWNLOADS)
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, cb) => {
+    let frameUrl: string | undefined
+    try {
+      frameUrl = d.frame?.url
+    } catch {
+      /* the frame is gone */
+    }
+    cb({ cancel: blockRequest({ url: d.url, resourceType: d.resourceType, webContentsId: d.webContentsId, frameUrl }, allowWebImages) })
+  })
+  ipcMain.on('privacy:web-images', (e, on: unknown) => {
+    if (trusted(e)) allowWebImages = on === true
+  })
   storage = new PageStorage(app.getPath('userData'))
   assets = new AssetStorage(app.getPath('userData'))
 

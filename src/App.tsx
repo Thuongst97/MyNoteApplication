@@ -46,6 +46,21 @@ export default function App() {
   // menu's "Turn off spell check" comes back here.
   const spellcheck = useAppStore((s) => s.spellcheck)
   useEffect(() => api.spellcheck.set(spellcheck), [spellcheck])
+  // Images from web addresses: blocked by the main process unless allowed; say why on the image.
+  const webImages = useAppStore((s) => s.webImages)
+  useEffect(() => api.privacy.setWebImages(webImages), [webImages])
+  useEffect(() => {
+    if (webImages) return
+    const onError = (e: Event) => {
+      const img = e.target
+      if (!(img instanceof HTMLImageElement) || !/^https?:/i.test(img.currentSrc || img.src)) return
+      img.classList.add('img-web-blocked')
+      img.alt = 'Image from the web, not loaded (offline). Turn on "Images from the web" in the page menu (⋯) to show it.'
+      img.title = img.alt
+    }
+    document.addEventListener('error', onError, true)
+    return () => document.removeEventListener('error', onError, true)
+  }, [webImages])
   useEffect(() => api.spellcheck.onTurnedOff(() => useAppStore.getState().setSpellcheck(false)), [])
 
   // Apply theme class to <html>, and the colors of the chosen light and dark app themes.

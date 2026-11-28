@@ -131,6 +131,10 @@ export interface ElectronAPI {
     setOnPage: (onPage: boolean) => void
     onCopyPage: (cb: (format: 'rich' | 'markdown' | 'text') => void) => () => void
   }
+  /** Privacy: pages load images from web addresses only when this is on. */
+  privacy: {
+    setWebImages: (on: boolean) => void
+  }
   spellcheck: {
     set: (on: boolean) => void
     /** "Turn off spell check" was chosen in the right-click menu. */

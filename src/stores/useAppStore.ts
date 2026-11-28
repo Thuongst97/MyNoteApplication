@@ -24,6 +24,8 @@ interface Prefs {
   darkTheme: string
   /** Red underlines for misspelled words (on unless turned off). */
   spellcheck: boolean
+  /** Load images from web addresses in pages (off: the app stays offline). */
+  webImages: boolean
   isSidebarOpen: boolean
   sidebarWidth: number
   /** Which side of the window the sidebar is on. */
@@ -39,6 +41,7 @@ function loadPrefs(): Prefs {
     darkTheme: 'dark',
     view: 'page',
     spellcheck: true,
+    webImages: false,
     isSidebarOpen: true,
     sidebarWidth: 260,
     sidebarSide: 'left',
@@ -47,7 +50,7 @@ function loadPrefs(): Prefs {
   }
   try {
     const p = { ...fallback, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }
-    return { ...p, spellcheck: p.spellcheck !== false, sidebarSide: p.sidebarSide === 'right' ? 'right' : 'left' }
+    return { ...p, spellcheck: p.spellcheck !== false, webImages: p.webImages === true, sidebarSide: p.sidebarSide === 'right' ? 'right' : 'left' }
   } catch {
     return fallback
   }
@@ -92,6 +95,7 @@ interface AppState extends Prefs {
   /** Picks an app theme (switches to its light or dark mode). */
   setAppTheme: (id: string) => void
   setSpellcheck: (on: boolean) => void
+  setWebImages: (on: boolean) => void
   setSearchOpen: (open: boolean) => void
   clearFocusTitle: () => void
 }
@@ -246,6 +250,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
   setSpellcheck: (on) => set({ spellcheck: on }),
+  setWebImages: (on) => set({ webImages: on }),
   setSearchOpen: (isSearchOpen) => set({ isSearchOpen }),
   clearFocusTitle: () => set({ focusTitleFor: null }),
 }))
@@ -267,6 +272,7 @@ useAppStore.subscribe((s) => {
     lightTheme: s.lightTheme,
     darkTheme: s.darkTheme,
     spellcheck: s.spellcheck,
+    webImages: s.webImages,
     isSidebarOpen: s.isSidebarOpen,
     sidebarWidth: s.sidebarWidth,
     sidebarSide: s.sidebarSide,

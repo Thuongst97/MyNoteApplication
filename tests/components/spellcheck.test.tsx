@@ -34,3 +34,31 @@ describe('spell check switch', () => {
     expect(editorEl().getAttribute('spellcheck')).toBe('true')
   })
 })
+
+describe('images from the web (privacy)', () => {
+  it('off by default; the page menu turns it on for all pages (remembered)', async () => {
+    useAppStore.setState({ webImages: false } as never)
+    const id = await useAppStore.getState().createPage(null, { title: 'Notes' })
+    render(<PageOptions pageId={id} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Page options' }))
+    const sw = screen.getByRole('switch', { name: 'Images from the web' })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(sw)
+    expect(useAppStore.getState().webImages).toBe(true)
+    expect(JSON.parse(localStorage.getItem('notion-clone:prefs') ?? '{}').webImages).toBe(true)
+  })
+
+  it('a web image that was not loaded says why', async () => {
+    const { default: App } = await import('@/App')
+    const set = vi.spyOn((await import('@/lib/api')).api.privacy, 'setWebImages')
+    useAppStore.setState({ webImages: false } as never)
+    render(<App />)
+    expect(set).toHaveBeenLastCalledWith(false)
+    const img = document.createElement('img')
+    img.src = 'https://example.com/pixel.png'
+    document.body.append(img)
+    img.dispatchEvent(new Event('error'))
+    expect(img.classList.contains('img-web-blocked')).toBe(true)
+    expect(img.alt).toMatch(/not loaded \(offline\)/)
+  })
+})
