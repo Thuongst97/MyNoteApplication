@@ -12,10 +12,23 @@ declare module '@tiptap/core' {
   }
 }
 
+/** Icon box height in text (px). */
+const BOX = 18
+
 function InlineIconView({ node, selected }: NodeViewProps) {
   return (
-    <NodeViewWrapper as="span" className={`inline-icon mx-[1px] inline-flex align-[-0.18em] ${selected ? 'rounded-sm ring-2 ring-blue-400' : ''}`} data-inline-icon={node.attrs.icon}>
-      <PageIcon icon={node.attrs.icon} size={18} />
+    <NodeViewWrapper
+      as="span"
+      data-inline-icon={node.attrs.icon}
+      className={`inline-icon mx-[1px] inline-block overflow-hidden ${selected ? 'rounded-sm ring-2 ring-blue-400' : ''}`}
+      // An inline-block with hidden overflow sits on its bottom edge, so the badge's own small
+      // text can't drag it down to the line's baseline: centre it on the capital letters instead
+      // (cap height ≈ 0.72em, so its middle is 0.36em above the baseline), at any font size.
+      style={{ height: BOX, verticalAlign: `calc(0.36em - ${BOX / 2}px)` }}
+    >
+      <span className="flex h-full items-center">
+        <PageIcon icon={node.attrs.icon} size={BOX} />
+      </span>
     </NodeViewWrapper>
   )
 }
