@@ -50,6 +50,20 @@ describe.runIf(unix)('terminal runner (real shell)', () => {
     expect(text(c.out, 'stdout')).not.toContain('never')
   })
 
+  it('keeps nothing in memory once runs end (finished, failed or stopped)', async () => {
+    const r = new TerminalRunner({ data: () => {}, exit: () => {} }, 'linux')
+    const ends: Promise<void>[] = []
+    for (let i = 0; i < 20; i++) {
+      const c = collect()
+      const runner = new TerminalRunner(c.sink, 'linux')
+      runner.run({ runId: `m${i}`, command: i % 3 === 0 ? 'sleep 5' : i % 3 === 1 ? 'exit 2' : 'echo ok', shell: 'sh', cwd: '' })
+      if (i % 3 === 0) setTimeout(() => runner.kill(`m${i}`), 50)
+      ends.push(c.done.then(() => expect([runner.running, runner.stopping]).toEqual([0, 0])))
+    }
+    await Promise.all(ends)
+    expect(r.running).toBe(0)
+  }, 20_000)
+
   it('stops every command when the window goes away', async () => {
     const c = collect()
     const r = new TerminalRunner(c.sink, 'linux')

@@ -30,6 +30,9 @@ function listen(runId: string, l: { data: (s: TerminalStream, t: string) => void
   return () => listeners.delete(runId)
 }
 
+/** Runs being followed right now (tests check nothing is left behind). */
+export const followedRuns = () => listeners.size
+
 /**
  * What to say when a run ended without printing anything: otherwise a failure with an empty
  * output area leaves the user guessing.

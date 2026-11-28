@@ -135,4 +135,9 @@ export class TerminalRunner {
   get running() {
     return this.runs.size
   }
+
+  /** Runs the user stopped that haven't ended yet (tests check nothing is left behind). */
+  get stopping() {
+    return this.stopped.size
+  }
 }

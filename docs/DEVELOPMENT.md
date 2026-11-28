@@ -161,6 +161,18 @@ Tests are **not part of release builds**:
 
 `npm run dist`, `dist:win` and `dist:mac`, and the GitHub Actions build, run the tests first and stop if any fail.
 
+## Memory check
+
+`scripts/memory-check.cjs` uses the real app over and over: it switches between page kinds, runs
+control-board commands, creates and deletes pages with blocks, opens and closes tabs, and deletes
+and restores a page's content. After each round it forces garbage collection and measures the page
+heap, page elements, event listeners, live editors, detached elements and the main process heap.
+It fails if any of them keeps growing.
+
+```bash
+npm run build && xvfb-run -a npm run check:memory -- 10   # rounds (xvfb-run on Linux only)
+```
+
 ## Security
 
 The app treats everything outside its own code as untrusted (pasted content, downloaded libraries, the libraries website, files on disk).

@@ -203,6 +203,26 @@ describe('control board: remote commands (ssh)', () => {
   })
 })
 
+describe('control board: memory', () => {
+  it('runs leave no listeners behind: after they end, and when the board closes mid-run', async () => {
+    const { followedRuns } = await import('@/components/Editor/terminal/useCommandRun')
+    const before = followedRuns()
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    const kill = vi.spyOn(api.terminal, 'kill').mockResolvedValue(true)
+    const { unmount } = render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    press('A')
+    press('B')
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    expect(followedRuns()).toBe(before + 2)
+    act(() => emitExit({ runId: run.mock.calls[0][0].runId, code: 0, signal: null }))
+    expect(followedRuns()).toBe(before + 1)
+    // Closing the page while B still runs stops following it.
+    unmount()
+    expect(followedRuns()).toBe(before)
+    expect(kill).not.toHaveBeenCalled() // the command itself keeps going in the main process until it ends
+  })
+})
+
 describe('control board: edit', () => {
   it('a new board opens in edit mode; Add button creates one to fill in', async () => {
     render(<Harness attrs={{ buttons: [] }} />)
