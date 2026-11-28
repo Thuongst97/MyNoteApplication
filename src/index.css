@@ -1327,11 +1327,14 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-btn:disabled { cursor: default; filter: grayscale(0.85) opacity(0.5); }
 .cb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .cb-icon, .cb-cap { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.cb-btn > .cb-led { position: absolute; top: 7px; right: 8px; z-index: 2; width: 8px; height: 8px; border-radius: 50%; background: #b6ffcf; box-shadow: 0 0 6px 2px #5dff9a; animation: cb-blink 1s ease-in-out infinite; }
+.cb-btn > .cb-led { position: absolute; top: 8px; left: 9px; z-index: 2; width: 8px; height: 8px; border-radius: 50%; background: #b6ffcf; box-shadow: 0 0 6px 2px #5dff9a; animation: cb-blink 1s ease-in-out infinite; }
 @keyframes cb-blink { 50% { opacity: 0.35; } }
-.cb-btn > .cb-tag { position: absolute; top: -7px; right: -7px; z-index: 3; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #d9730d; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); pointer-events: none; }
-.dark .cb-btn > .cb-tag { border-color: #1f1f1f; }
-.cb-btn.cb-round > .cb-tag { top: -2px; right: 10px; }
+/* "Asks first": a small badge inside the button's top-right corner (the running light is top-left). */
+.cb-btn > .cb-tag { position: absolute; top: 7px; right: 7px; z-index: 3; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #d9730d; color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.cb-btn.cb-round > .cb-tag { top: 4px; right: 14px; }
+.cb-btn.cb-pill > .cb-tag { top: 50%; right: 8px; transform: translateY(-60%); width: 16px; height: 16px; }
+.cb-btn.cb-pill.cb-confirm .cb-face { padding-right: 36px; }
+.cb-btn.cb-raised > .cb-tag, .cb-btn.cb-keycap > .cb-tag { top: 8px; right: 9px; }
 
 /* A key seen from above (rim + top face). --rim-a/--rim-b: rim; --top-a/--top-b: top face. */
 .cb-k {
@@ -1507,3 +1510,4 @@ body.block-dragging .prosemirror-dropcursor-inline {
 
 /* An image from a web address that wasn't loaded (offline privacy): show why instead of a broken icon. */
 img.img-web-blocked { min-width: 220px; min-height: 48px; padding: 10px 12px; border: 1px dashed rgba(127, 127, 127, 0.5); border-radius: 8px; font-size: 12px; color: rgba(127, 127, 127, 0.95); background: rgba(127, 127, 127, 0.06); }
+.cb-card.cb-confirm .cb-keys { padding-right: 24px; }

@@ -5,6 +5,7 @@ import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { RunOutput, statusFromExitCode, useCommandRun } from '../terminal/useCommandRun'
 import { Popover } from '@/components/ui/Popover'
 import { IconChooser } from '@/components/ui/IconChooser'
+import { ColorChoice } from '@/components/ui/ColorChoice'
 import { PageIcon } from '@/components/ui/PageIcon'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -290,30 +291,12 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             <input type="range" aria-label="Board button size" min={MIN_SIZE * 100} max={MAX_SIZE * 100} step={5} value={Math.round((a.size ?? 1) * 100)} onChange={(e) => updateAttributes({ size: clampSize(Number(e.target.value) / 100) })} className="w-[90px]" />
             <span className="w-9 tabular-nums opacity-60">{Math.round((a.size ?? 1) * 100)}%</span>
             <span className="opacity-60">Background</span>
-            <div className="flex items-center gap-1" role="radiogroup" aria-label="Board background">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={!a.color}
-                aria-label="No colour"
-                title="No colour"
-                onClick={() => updateAttributes({ color: '' })}
-                className={cn('h-4 w-4 rounded-full border border-black/20 bg-[#f7f6f3] dark:border-white/30 dark:bg-[#1f1f1f]', !a.color && 'ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-[#1f1f1f]')}
-              />
-              {BUTTON_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={a.color === c}
-                  aria-label={`${c} background`}
-                  title={c}
-                  onClick={() => updateAttributes({ color: c })}
-                  style={{ background: `color-mix(in srgb, ${ICON_COLORS[c]} 35%, #fff)` }}
-                  className={cn('h-4 w-4 rounded-full border border-black/10', a.color === c && 'ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-[#1f1f1f]')}
-                />
-              ))}
-            </div>
+            <ColorChoice
+              label="Board background"
+              value={a.color && a.color in ICON_COLORS ? a.color : ''}
+              onChange={(c) => updateAttributes({ color: c })}
+              options={[{ id: '', swatch: '', label: 'No colour' }, ...BUTTON_COLORS.map((c) => ({ id: c, swatch: `color-mix(in srgb, ${ICON_COLORS[c]} 35%, #fff)`, label: c }))]}
+            />
             <span className="opacity-60">Shell</span>
             <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
               {shellsFor(platform).map((s) => (
@@ -395,21 +378,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
                 }}
               />
             </Popover>
-            <div className="flex gap-1.5" role="radiogroup" aria-label="Button colour">
-              {BUTTON_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={sel.color === c}
-                  aria-label={c}
-                  title={c}
-                  onClick={() => patch(sel.id, { color: c })}
-                  style={{ background: ICON_COLORS[c] }}
-                  className={cn('h-5 w-5 rounded-full', sel.color === c && 'ring-2 ring-blue-400 ring-offset-2 dark:ring-offset-[#262626]')}
-                />
-              ))}
-            </div>
+            <ColorChoice label="Button colour" value={sel.color} onChange={(c) => patch(sel.id, { color: c as BoardButton['color'] })} options={BUTTON_COLORS.map((c) => ({ id: c, swatch: ICON_COLORS[c], label: c }))} />
           </div>
 
           <span className="opacity-60">Type</span>

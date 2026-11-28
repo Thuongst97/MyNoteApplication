@@ -153,7 +153,10 @@ describe('control board: edit', () => {
     press('Edit board')
     press('A')
     fireEvent.click(screen.getByRole('radio', { name: 'Round' }))
-    fireEvent.click(screen.getByRole('radio', { name: 'purple' }))
+    // Colour: one button that opens a grid of colours.
+    fireEvent.click(screen.getByRole('button', { name: 'Button colour' }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Button colour' })).getByRole('radio', { name: 'purple' }))
+    expect(screen.queryByRole('radiogroup', { name: 'Button colour' })).toBeNull()
     fireEvent.change(screen.getByLabelText('Button shell'), { target: { value: 'sh' } })
     fireEvent.change(screen.getByLabelText('Button folder'), { target: { value: '/opt' } })
     fireEvent.click(screen.getByLabelText('Ask before running'))
@@ -288,9 +291,13 @@ describe('control board: name, background, output', () => {
   it('background colour for the whole board', async () => {
     render(<Harness attrs={{ buttons: [btn('a', 'A')] }} />)
     press('Edit board')
-    fireEvent.click(screen.getByRole('radio', { name: 'blue background' }))
+    expect(screen.queryByRole('radiogroup', { name: 'Board background' })).toBeNull() // only the colour button shows
+    fireEvent.click(screen.getByRole('button', { name: 'Board background' }))
+    expect(within(screen.getByRole('radiogroup', { name: 'Board background' })).getAllByRole('radio')).toHaveLength(10)
+    fireEvent.click(screen.getByRole('radio', { name: 'blue' }))
     expect(attrs().color).toBe('blue')
     await waitFor(() => expect(document.querySelector('[data-control-board]')!.className).toMatch(/cb-tinted/))
+    fireEvent.click(screen.getByRole('button', { name: 'Board background' }))
     fireEvent.click(screen.getByRole('radio', { name: 'No colour' }))
     expect(attrs().color).toBe('')
     expect(makeEditor({ type: 'doc', content: [{ type: 'controlBoard', attrs: { color: 'pink' } }] }).getHTML()).toContain('data-color="pink"')
