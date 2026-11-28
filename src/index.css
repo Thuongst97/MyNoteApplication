@@ -575,6 +575,19 @@ body {
   min-width: 60px;
   position: relative;
 }
+/* Auto-numbered rows: a grey number column inside each row's first cell (header row: "#"). */
+.notion-editor .table-numbered { counter-reset: tbl-row; }
+.notion-editor .table-numbered tr:has(> td:first-child) { counter-increment: tbl-row; }
+.notion-editor .table-numbered tr > :first-child { padding-left: 46px; }
+.notion-editor .table-numbered tr > :first-child::before {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 36px; box-sizing: border-box; padding-top: 7px;
+  text-align: center; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.5;
+  color: rgba(55, 53, 47, 0.55); background: rgba(55, 53, 47, 0.035); border-right: 1px solid rgba(55, 53, 47, 0.12);
+  user-select: none; pointer-events: none;
+}
+.notion-editor .table-numbered tr > td:first-child::before { content: counter(tbl-row); }
+.notion-editor .table-numbered tr > th:first-child::before { content: '#'; }
+.dark .notion-editor .table-numbered tr > :first-child::before { color: rgba(255, 255, 255, 0.5); background: rgba(255, 255, 255, 0.04); border-right-color: rgba(255, 255, 255, 0.1); }
 .notion-editor th {
   background: rgba(55, 53, 47, 0.04);
   font-weight: 600;

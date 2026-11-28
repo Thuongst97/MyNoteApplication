@@ -322,6 +322,13 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
   },
   {
+    title: 'Numbered table',
+    description: 'A table whose rows are numbered 1, 2, 3… automatically.',
+    icon: ListOrdered,
+    keywords: ['table', 'numbered', 'number', 'rows', 'auto', 'index', 'list', 'grid'],
+    run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 4, cols: 3, withHeaderRow: true }).toggleTableNumbers().run(),
+  },
+  {
     title: 'Chart',
     description: 'Column, bar, line, area or parts-of-a-whole chart.',
     icon: BarChart3,

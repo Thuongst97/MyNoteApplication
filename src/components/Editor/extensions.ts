@@ -20,6 +20,7 @@ import { DetailsContent, DetailsSummary, ToggleNode } from './blocks/ToggleNode'
 import { EquationNode } from './equation/EquationNode'
 import { PlantUmlNode } from './plantuml/PlantUmlNode'
 import { TableKit } from '@tiptap/extension-table'
+import { TableNumbers } from './table/tableNumbers'
 import { ResizableTableRow, RowResize } from './table/rowResize'
 import { FindHighlight } from './find/findPlugin'
 import { TextAlign } from './textAlign'
@@ -71,6 +72,7 @@ export function createEditorExtensions(opts: EditorExtensionOptions = {}): AnyEx
     CodeBlockNode,
     // Drag column borders to resize columns; rows get a height attribute (RowResize).
     TableKit.configure({ table: { resizable: true, cellMinWidth: 48, lastColumnResizable: true }, tableRow: false }),
+    TableNumbers,
     ResizableTableRow,
     FindHighlight,
     RowResize,

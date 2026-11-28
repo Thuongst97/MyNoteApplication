@@ -17,6 +17,7 @@ import { MoveBlockShortcuts } from '@/components/Editor/blockMove'
 import { CodeBlockNode } from '@/components/Editor/code/CodeBlockNode'
 import { MarkdownNode } from '@/components/Editor/markdown/MarkdownNode'
 import { TableKit } from '@tiptap/extension-table'
+import { TableNumbers } from '@/components/Editor/table/tableNumbers'
 import { ResizableTableRow, RowResize } from '@/components/Editor/table/rowResize'
 import { FindHighlight } from '@/components/Editor/find/findPlugin'
 import { HtmlNode } from '@/components/Editor/html/HtmlNode'
@@ -53,6 +54,7 @@ export function makeEditor(content: JSONContent | string = '') {
       noView(EquationNode),
       noView(PlantUmlNode),
       TableKit.configure({ table: { resizable: true, cellMinWidth: 48 }, tableRow: false }),
+      TableNumbers,
       ResizableTableRow,
       FindHighlight,
       RowResize,

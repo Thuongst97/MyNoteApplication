@@ -9,6 +9,7 @@ import {
   ArrowUpToLine,
   Columns3,
   Heading,
+  ListOrdered,
   Rows3,
   TableCellsMerge,
   Trash2,
@@ -57,6 +58,7 @@ export function TableToolbar({ editor, appendTo }: { editor: Editor; appendTo?: 
         toggleHeaderRow: c.toggleHeaderRow(),
         mergeOrSplit: c.mergeOrSplit(),
         deleteTable: c.deleteTable(),
+        numbered: !!e.getAttributes('table').numbered,
       }
     },
   }) ?? {
@@ -69,6 +71,7 @@ export function TableToolbar({ editor, appendTo }: { editor: Editor; appendTo?: 
     toggleHeaderRow: false,
     mergeOrSplit: false,
     deleteTable: false,
+    numbered: false,
   }
   return (
     <BubbleMenu
@@ -114,6 +117,9 @@ export function TableToolbar({ editor, appendTo }: { editor: Editor; appendTo?: 
         <Btn label="Header row on/off" onClick={() => run((c) => c.toggleHeaderRow())} disabled={!can.toggleHeaderRow}>
           <Heading size={15} />
         </Btn>
+        <Btn label={can.numbered ? 'Row numbers: on' : 'Number rows'} onClick={() => run((c) => c.toggleTableNumbers())} active={can.numbered}>
+          <ListOrdered size={15} />
+        </Btn>
         <Btn label="Merge or split cells" onClick={() => run((c) => c.mergeOrSplit())} disabled={!can.mergeOrSplit}>
           <TableCellsMerge size={15} />
         </Btn>
@@ -126,16 +132,18 @@ export function TableToolbar({ editor, appendTo }: { editor: Editor; appendTo?: 
   )
 }
 
-function Btn({ children, label, onClick, disabled, danger }: { children: React.ReactNode; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
+function Btn({ children, label, onClick, disabled, danger, active }: { children: React.ReactNode; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; active?: boolean }) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
       disabled={disabled}
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         'rounded-md p-1.5 hover:bg-black/5 disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-white/10',
+        active && 'bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-500/20 dark:text-blue-300',
         danger && 'hover:text-red-600 dark:hover:text-red-400',
       )}
     >

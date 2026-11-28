@@ -52,6 +52,13 @@ const indent = (text: string, pad: string) =>
 function table(node: JSONContent): string {
   const rows = (node.content ?? []).map((row) => (row.content ?? []).map((cell) => blocks(cell.content).replace(/\n+/g, ' ').replace(/\|/g, '\\|').trim()))
   if (!rows.length) return ''
+  // Numbered rows: a "#" column first (the header row gets "#", the others 1, 2, 3…).
+  if (node.attrs?.numbered) {
+    const headed = node.content?.[0]?.content?.[0]?.type === 'tableHeader'
+    let n = 0
+    rows.forEach((r, i) => r.unshift(i === 0 && headed ? '#' : String(++n)))
+    if (!headed) rows.unshift(['#', ...Array.from({ length: rows[0].length - 1 }, () => '')])
+  }
   const cols = Math.max(...rows.map((r) => r.length))
   const line = (r: string[]) => `| ${Array.from({ length: cols }, (_, i) => r[i] ?? '').join(' | ')} |`
   return [line(rows[0]), `| ${Array.from({ length: cols }, () => '---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n')
