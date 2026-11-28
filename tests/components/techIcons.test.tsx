@@ -123,7 +123,7 @@ describe('icons in text', () => {
     const html = editor.getHTML()
     expect(html).toContain('data-inline-icon="badge:CAN"')
     const copy = makeEditor(html)
-    expect(copy.getJSON().content![0].content!.some((n) => n.type === 'inlineIcon' && n.attrs!.icon === 'badge:CAN')).toBe(true)
+    expect(copy.getJSON().content![0].content!.some((n) => n.type === 'inlineIcon' && (n as { attrs?: { icon?: string } }).attrs?.icon === 'badge:CAN')).toBe(true)
   })
 
   it('refuses unknown icons, in commands and in pasted HTML', () => {

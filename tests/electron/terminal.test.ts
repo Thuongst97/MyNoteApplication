@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { TerminalRunner, resolveCwd } from '../../electron/terminal'
@@ -31,7 +32,10 @@ describe.runIf(unix)('terminal runner (real shell)', () => {
       const c = collect()
       new TerminalRunner(c.sink, 'linux').run({ runId: 'pwd', command: 'pwd -P', shell: 'sh', cwd })
       await c.done
-      expect(text(c.out, 'stdout').trim()).toBe(path.resolve(require('node:fs').realpathSync(want)))
+      // Compare the folders themselves: on a Mac the disk ignores letter case, so the same folder
+      // can be spelled /Users/name or /Users/Name (realpathSync.native gives the real spelling).
+      const real = (p: string) => fs.realpathSync.native(path.resolve(p))
+      expect(real(text(c.out, 'stdout').trim())).toBe(real(want))
     }
   })
 
