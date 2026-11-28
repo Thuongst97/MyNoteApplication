@@ -1288,129 +1288,143 @@ body.block-dragging .prosemirror-dropcursor-inline {
 }
 
 /* ---------- Control board buttons ----------
- * --c: the button's colour. The 3D view (data-view) sets how the button is turned (--view) and
- * which way its thickness shows (--ex, --ey: like PowerPoint's 3-D rotation presets). Pressing
- * sinks the button along its thickness. data-view="flat": no depth, gloss or shadow.
+ * --c: the button's colour. 3D buttons are keys seen from above: a darker rim around a lighter
+ * top face (thicker at the bottom), which moves down when pressed. data-view="flat": no 3D.
  */
-.cb-grid { display: flex; flex-wrap: wrap; gap: 16px; padding: 18px; align-items: center; }
+.cb-grid { display: flex; flex-wrap: wrap; gap: 14px; padding: 16px; align-items: center; }
 .cb-btn {
   --d: color-mix(in srgb, var(--c) 72%, #000);
-  --view: none;
-  --ex: 0px;
-  --ey: 5px;
-  --lift: 0px;
-  --depth: calc(var(--ex) * 0.34) calc(var(--ey) * 0.34) 0 var(--d), calc(var(--ex) * 0.67) calc(var(--ey) * 0.67) 0 var(--d), var(--ex) var(--ey) 0 var(--d);
-  --sink: translate(calc(var(--ex) * 0.8), calc(var(--ey) * 0.8));
   position: relative;
   font: inherit;
   cursor: pointer;
   user-select: none;
-  transform: var(--view) translateY(var(--lift));
   transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease, background 0.12s ease;
 }
 .cb-btn:focus-visible { outline: 3px solid rgba(35, 131, 226, 0.5); outline-offset: 3px; }
 .cb-btn:disabled { cursor: default; filter: grayscale(0.85) opacity(0.5); }
 .cb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .cb-icon, .cb-cap { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.cb-led { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: #b6ffcf; box-shadow: 0 0 6px 2px #5dff9a; animation: cb-blink 1s ease-in-out infinite; }
+.cb-led { position: absolute; top: 7px; right: 8px; z-index: 2; width: 8px; height: 8px; border-radius: 50%; background: #b6ffcf; box-shadow: 0 0 6px 2px #5dff9a; animation: cb-blink 1s ease-in-out infinite; }
 @keyframes cb-blink { 50% { opacity: 0.35; } }
-.cb-tag { position: absolute; top: 5px; right: 7px; font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.22); color: #fff; text-shadow: none; }
+.cb-tag { position: absolute; top: 5px; right: 7px; z-index: 2; font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.22); color: #fff; }
 
-/* 3D views (PowerPoint-like presets). */
-.cb-btn[data-view='perspective-above'] { --view: perspective(420px) rotateX(26deg); --ey: 8px; }
-.cb-btn[data-view='perspective-below'] { --view: perspective(420px) rotateX(-24deg); --ey: -6px; }
-.cb-btn[data-view='perspective-left'] { --view: perspective(420px) rotateY(26deg); --ex: -7px; --ey: 3px; }
-.cb-btn[data-view='perspective-right'] { --view: perspective(420px) rotateY(-26deg); --ex: 7px; --ey: 3px; }
-.cb-btn[data-view='isometric-left'] { --view: rotateX(36deg) rotateZ(-16deg) scale(0.9); --ex: 4px; --ey: 7px; }
-.cb-btn[data-view='isometric-right'] { --view: rotateX(36deg) rotateZ(16deg) scale(0.9); --ex: -4px; --ey: 7px; }
-.cb-btn[data-view='oblique-left'] { --ex: -6px; --ey: 6px; }
-.cb-btn[data-view='oblique-right'] { --ex: 6px; --ey: 6px; }
-
-/* Raised 3D: glossy, with thickness and a shadow; lifts on hover, sinks when pressed. */
-.cb-raised {
-  flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 74px; padding: 0 12px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--d) 75%, #000);
-  color: #fff; font-weight: 650; font-size: 14px; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 80%, #fff) 0%, var(--c) 55%, color-mix(in srgb, var(--c) 88%, #000) 100%);
-  box-shadow: var(--depth), calc(var(--ex) * 1.2) calc(var(--ey) + 6px) 14px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  --lift: -3px;
+/* A key seen from above (rim + top face). --rim-a/--rim-b: rim; --top-a/--top-b: top face. */
+.cb-k {
+  --rim-a: color-mix(in srgb, var(--c) 82%, #000);
+  --rim-b: color-mix(in srgb, var(--c) 62%, #000);
+  --top-a: color-mix(in srgb, var(--c) 72%, #fff);
+  --top-b: var(--c);
+  --r: 12px;
+  position: relative;
+  border-radius: var(--r);
+  border: 1px solid color-mix(in srgb, var(--rim-b) 85%, #000);
+  background: linear-gradient(180deg, var(--rim-a), var(--rim-b));
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.18), 0 1px 1px rgba(0, 0, 0, 0.15);
 }
-.cb-raised .cb-icon { font-size: 22px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+.cb-k::before {
+  content: '';
+  position: absolute;
+  inset: 3px 4px 8px 4px;
+  border-radius: calc(var(--r) - 3px);
+  background: linear-gradient(170deg, var(--top-a), var(--top-b));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(0, 0, 0, 0.15);
+  transition: inset 0.08s ease;
+}
+.cb-k > * { position: relative; z-index: 1; }
+/* Pressed: the top face goes down into the key. */
+.cb-btn:not(:disabled):active.cb-k::before,
+.cb-btn:not(:disabled):active .cb-k::before { inset: 6px 4px 4px 4px; }
+.cb-btn:not(:disabled):active.cb-k > *,
+.cb-btn:not(:disabled):active .cb-k > * { transform: translateY(2px); }
+.cb-btn:not(:disabled):active.cb-k,
+.cb-btn:not(:disabled):active .cb-k { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+.cb-btn:not(:disabled):hover.cb-k::before,
+.cb-btn:not(:disabled):hover .cb-k::before { filter: brightness(1.04); }
+
+/* Light keycaps (lavender rim, white top), like a keyboard seen from above. */
+.cb-keycap.cb-k, .cb-key.cb-k {
+  --rim-a: #d4d4ee;
+  --rim-b: #a9abd4;
+  --top-a: #ffffff;
+  --top-b: #eceaf8;
+  border-color: #9799c4;
+}
+.dark .cb-keycap.cb-k { --rim-a: #3b3c48; --rim-b: #26272f; --top-a: #55576a; --top-b: #424453; border-color: #1d1e24; }
+
+/* Colour key */
+.cb-raised { flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 78px; padding: 0; color: #fff; font-weight: 650; font-size: 14px; }
+.cb-face { position: absolute; inset: 3px 4px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; }
+.cb-raised .cb-face { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25); }
+/* Emoji icons take the font size; vector icons have their own size. */
+.cb-raised .cb-icon, .cb-keycap .cb-icon, .cb-key-icon .cb-icon { font-size: 22px; }
+.cb-round .cb-cap .cb-icon { font-size: 28px; }
+.cb-pill .cb-icon { font-size: 15px; }
+.cb-caption .cb-icon { font-size: 18px; }
 .cb-raised .cb-icon svg, .cb-pill .cb-icon svg, .cb-round .cb-cap svg { color: #fff; }
-.cb-raised:not(:disabled):hover { filter: brightness(1.06); --lift: -4px; }
-.cb-raised:not(:disabled):active { transform: var(--view) var(--sink); box-shadow: 0 0 0 var(--d), 0 2px 4px rgba(0, 0, 0, 0.2), inset 0 2px 6px rgba(0, 0, 0, 0.25); }
-.cb-raised.cb-running { box-shadow: var(--depth), 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent), 0 9px 14px rgba(0, 0, 0, 0.18); }
 
-/* Keycap: a calm key; colour on its edge and around the icon. */
-.cb-keycap {
-  --d: color-mix(in srgb, var(--c) 78%, #000);
-  --ey: 4px;
-  flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 74px; padding: 0 12px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border-radius: 14px; color: #37352f; font-weight: 600; font-size: 13.5px;
-  background: linear-gradient(180deg, #fff, #f1f0ec); border: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: var(--depth), calc(var(--ex) * 1.2) calc(var(--ey) + 6px) 12px rgba(0, 0, 0, 0.1), inset 0 1px 0 #fff;
-}
-.cb-keycap[data-view='perspective-above'] { --ey: 7px; }
-.cb-keycap .cb-icon { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; background: color-mix(in srgb, var(--c) 16%, #fff); }
+/* Keycap */
+.cb-keycap { flex: 1 1 150px; max-width: 240px; min-width: 130px; height: 78px; padding: 0; color: #2f3140; font-weight: 600; font-size: 13.5px; }
+.dark .cb-keycap { color: #ececf3; }
 .cb-keycap .cb-icon svg { color: var(--c); }
-.cb-keycap:not(:disabled):hover { background: #fff; }
-.cb-keycap:not(:disabled):active { transform: var(--view) var(--sink); box-shadow: 0 0 0 var(--d), inset 0 2px 5px rgba(0, 0, 0, 0.12); }
-.cb-keycap.cb-running { box-shadow: var(--depth), 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
-.cb-keycap .cb-tag { background: color-mix(in srgb, var(--c) 85%, #000); }
-.dark .cb-keycap { color: #e6e6e6; background: linear-gradient(180deg, #3a3a3a, #2c2c2c); border-color: rgba(255, 255, 255, 0.1); box-shadow: var(--depth), 0 8px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
-.dark .cb-keycap .cb-icon { background: color-mix(in srgb, var(--c) 30%, #2c2c2c); }
-.dark .cb-keycap:not(:disabled):hover { background: #3d3d3d; }
+.cb-keycap .cb-tag { background: var(--c); }
 
-/* Round: an arcade button in a ring, label underneath. */
-.cb-round { --ey: 6px; --ring: #e3e1db; --ring-d: #cfccc4; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 6px 0 2px; background: none; border: 0; font-size: 12.5px; font-weight: 600; color: inherit; }
-.dark .cb-round { --ring: #3a3a3a; --ring-d: #2a2a2a; }
-.cb-round .cb-cap {
-  width: 70px; height: 70px; border-radius: 50%; font-size: 28px;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, #fff) 0%, var(--c) 45%, color-mix(in srgb, var(--c) 80%, #000) 100%);
-  box-shadow: var(--depth), calc(var(--ex) * 1.3) calc(var(--ey) + 4px) 16px rgba(0, 0, 0, 0.25), inset 0 2px 2px rgba(255, 255, 255, 0.5), 0 0 0 6px var(--ring), var(--ex) calc(var(--ey) + 1px) 0 6px var(--ring-d);
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
+/* Pill */
+.cb-pill { --r: 20px; height: 40px; min-width: 96px; max-width: 240px; padding: 0; color: #fff; font-weight: 600; font-size: 13px; }
+.cb-pill .cb-face { flex-direction: row; gap: 6px; padding: 0 14px; inset: 2px 4px 6px; position: relative; height: 100%; margin: 0; }
+.cb-pill.cb-k::before { inset: 2px 3px 6px 3px; }
+.cb-btn.cb-pill:not(:disabled):active.cb-k::before { inset: 4px 3px 3px 3px; }
+
+/* Round */
+.cb-round { width: 100px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0; background: none; border: 0; font-size: 12.5px; font-weight: 600; color: inherit; }
+.cb-round .cb-cap { --r: 50%; width: 68px; height: 68px; font-size: 26px; }
+.cb-round .cb-cap.cb-k::before { inset: 4px 4px 9px 4px; border-radius: 50%; }
+.cb-round:not(:disabled):active .cb-cap.cb-k::before { inset: 7px 4px 5px 4px; }
+.cb-round .cb-cap > * { transform: translateY(-2px); }
+
+/* Card: a coloured card holding keycaps (key text or the icon), then the label. */
+.cb-card {
+  flex: 1 1 160px; max-width: 240px; min-width: 140px; height: 124px; padding: 14px 14px 12px;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: stretch;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--c) 45%, #fff);
+  background: color-mix(in srgb, var(--c) 34%, #fff);
+  color: #23242c; font-size: 14px; font-weight: 500; text-align: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
-.cb-round:not(:disabled):hover .cb-cap { filter: brightness(1.08); }
-.cb-round:not(:disabled):active .cb-cap { transform: var(--sink); box-shadow: 0 0 0 var(--d), 0 2px 4px rgba(0, 0, 0, 0.25), inset 0 3px 6px rgba(0, 0, 0, 0.3), 0 0 0 6px var(--ring), calc(var(--ex) * 0.2) calc(var(--ey) * 0.2) 0 6px var(--ring-d); }
-.cb-round.cb-running .cb-cap { animation: cb-glow 1.2s ease-in-out infinite; }
-@keyframes cb-glow { 50% { filter: brightness(1.25); } }
-.cb-round .cb-led { top: 0; right: 14px; }
+.cb-card:not(:disabled):hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); background: color-mix(in srgb, var(--c) 40%, #fff); }
+.dark .cb-card { background: color-mix(in srgb, var(--c) 42%, #262626); border-color: color-mix(in srgb, var(--c) 55%, #262626); color: #f2f2f5; }
+.dark .cb-card:not(:disabled):hover { background: color-mix(in srgb, var(--c) 50%, #262626); }
+.cb-keys { display: flex; gap: 10px; align-items: center; }
+.cb-key { --r: 9px; display: inline-flex; width: 44px; height: 42px; flex: none; }
+.cb-key-wide { width: 72px; }
+.cb-key-icon { width: 64px; align-items: center; justify-content: center; padding-bottom: 5px; }
+.cb-key-icon > * { transform: translateY(-1px); }
+.cb-key-icon svg { color: var(--c); }
+.cb-legend { position: absolute !important; left: 9px; top: 7px; font-size: 12px; font-weight: 500; color: #3b3d52; line-height: 1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
+.cb-key:not(.cb-key-wide) .cb-legend { left: 0; right: 0; top: 13px; text-align: center; font-size: 14px; }
+.cb-caption { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
+.cb-caption .cb-icon svg { color: color-mix(in srgb, var(--c) 70%, #000); }
+.dark .cb-caption .cb-icon svg { color: #fff; }
+.cb-card .cb-tag { background: color-mix(in srgb, var(--c) 80%, #000); }
+.cb-card.cb-running { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 55%, transparent); }
+.cb-k.cb-running, .cb-round.cb-running .cb-cap { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 45%, transparent), 0 3px 6px rgba(0, 0, 0, 0.18); }
 
-/* Pill: small and compact. */
-.cb-pill {
-  --ey: 2px;
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; max-width: 240px;
-  border-radius: 18px; border: 1px solid color-mix(in srgb, var(--d) 80%, #000);
-  color: #fff; font-weight: 600; font-size: 13px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 85%, #fff), var(--c));
-  box-shadow: var(--depth), calc(var(--ex) * 1.2) calc(var(--ey) + 2px) 6px rgba(0, 0, 0, 0.15);
-}
-.cb-pill[data-view^='perspective'], .cb-pill[data-view^='isometric'], .cb-pill[data-view^='oblique'] { --ey: 4px; }
-.cb-pill[data-view='perspective-left'], .cb-pill[data-view='oblique-left'] { --ex: -4px; }
-.cb-pill[data-view='perspective-right'], .cb-pill[data-view='oblique-right'] { --ex: 4px; }
-.cb-pill:not(:disabled):hover { filter: brightness(1.07); }
-.cb-pill:not(:disabled):active { transform: var(--view) var(--sink); box-shadow: 0 0 0 var(--d), inset 0 2px 4px rgba(0, 0, 0, 0.2); }
-.cb-pill .cb-led { position: static; margin-left: 2px; }
-
-/* Flat: no depth, gloss or shadow (any type). */
-.cb-btn[data-view='flat'] { --view: none; --lift: 0px; text-shadow: none; filter: none; }
-.cb-btn[data-view='flat']:is(.cb-raised, .cb-pill) { background: var(--c); border-color: transparent; box-shadow: none; }
-.cb-btn[data-view='flat']:is(.cb-raised, .cb-pill):not(:disabled):hover { background: color-mix(in srgb, var(--c) 88%, #000); }
-.cb-btn[data-view='flat'].cb-keycap { background: #fff; box-shadow: none; border: 1.5px solid color-mix(in srgb, var(--c) 45%, #fff); }
+/* Flat: no 3D (any type). */
+.cb-btn[data-view='flat'].cb-k, .cb-btn[data-view='flat'] .cb-k { background: linear-gradient(170deg, var(--top-a), var(--top-b)); box-shadow: none; border-color: color-mix(in srgb, var(--rim-b) 60%, transparent); }
+.cb-btn[data-view='flat'].cb-k::before, .cb-btn[data-view='flat'] .cb-k::before { display: none; }
+.cb-btn[data-view='flat'].cb-raised, .cb-btn[data-view='flat'].cb-pill, .cb-btn[data-view='flat'].cb-round .cb-cap { background: var(--c); border-color: transparent; }
+.cb-btn[data-view='flat'] .cb-face { inset: 0; text-shadow: none; }
+.cb-btn[data-view='flat'].cb-pill .cb-face { inset: auto; }
+.cb-btn[data-view='flat'] .cb-key { background: #fff; border: 1px solid rgba(0, 0, 0, 0.12); }
+.cb-btn[data-view='flat'].cb-keycap { background: #fff; border: 1.5px solid color-mix(in srgb, var(--c) 45%, #fff); }
 .dark .cb-btn[data-view='flat'].cb-keycap { background: #2c2c2c; border-color: color-mix(in srgb, var(--c) 55%, #2c2c2c); }
-.cb-btn[data-view='flat'].cb-keycap:not(:disabled):hover { background: color-mix(in srgb, var(--c) 8%, #fff); }
-.dark .cb-btn[data-view='flat'].cb-keycap:not(:disabled):hover { background: color-mix(in srgb, var(--c) 14%, #2c2c2c); }
-.cb-btn[data-view='flat'].cb-round .cb-cap { background: var(--c); box-shadow: none; }
-.cb-btn[data-view='flat'].cb-round:not(:disabled):hover .cb-cap { background: color-mix(in srgb, var(--c) 88%, #000); filter: none; }
-.cb-btn[data-view='flat']:not(:disabled):active, .cb-btn[data-view='flat'].cb-round:not(:disabled):active .cb-cap { transform: scale(0.96); box-shadow: none; }
-.cb-btn[data-view='flat'].cb-running { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
-.cb-btn[data-view='flat'].cb-round.cb-running { box-shadow: none; }
+.cb-btn[data-view='flat'] .cb-round .cb-cap > *, .cb-btn[data-view='flat'].cb-round .cb-cap > * { transform: none; }
+.cb-btn[data-view='flat']:not(:disabled):hover.cb-k, .cb-btn[data-view='flat']:not(:disabled):hover .cb-cap { filter: brightness(0.94); }
+.cb-btn[data-view='flat']:not(:disabled):active { transform: scale(0.97); }
+.cb-btn[data-view='flat']:not(:disabled):active.cb-k > *, .cb-btn[data-view='flat']:not(:disabled):active .cb-k > * { transform: none; }
 
-/* Small previews in the 3D view gallery. */
-.cb-btn.cb-preview { flex: none; width: 58px; min-width: 0; height: 34px; padding: 0; gap: 0; font-size: 10px; border-radius: 8px; pointer-events: none; }
-.cb-btn.cb-preview.cb-keycap { border-radius: 8px; }
+/* Small preview in the Look choice. */
+.cb-btn.cb-preview { display: inline-block; flex: none; width: 30px; min-width: 0; height: 20px; --r: 6px; padding: 0; pointer-events: none; }
+.cb-btn.cb-preview.cb-k::before { inset: 2px 2px 5px 2px; }
 
 /* Edit mode: buttons are outlined; the one being edited is highlighted. */
 .cb-editing .cb-btn { outline: 2px dashed rgba(127, 127, 127, 0.45); outline-offset: 4px; }

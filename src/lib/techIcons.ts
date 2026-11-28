@@ -163,6 +163,7 @@ export const ICON_COLORS = {
   teal: '#0f9b8e',
   green: '#3d9a50',
   orange: '#d9730d',
+  yellow: '#dfab01',
   red: '#e03e3e',
   purple: '#9065b0',
   pink: '#c14c8a',

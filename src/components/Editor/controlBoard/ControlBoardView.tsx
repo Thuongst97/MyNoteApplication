@@ -14,11 +14,21 @@ import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, newButton, nor
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
 
-/** One board button, drawn in its style and colour. */
+/** Keys of a card button: "Ctrl+1" → ["Ctrl", "1"]; a lone "+" stays a key ("Ctrl++"). */
+export function splitKeys(keys: string): string[] {
+  const out: string[] = []
+  for (const part of keys.replace(/\+\+/g, '+\u0000').split('+')) {
+    const k = part.replace('\u0000', '+').trim()
+    if (k) out.push(k)
+  }
+  return out.slice(0, 4)
+}
+
+/** One board button, drawn in its type, look (3D top view or flat) and colour. */
 export function BoardButtonFace({
   button,
   style,
-  view = 'front',
+  view = 'top',
   running,
   waiting,
   selected,
@@ -35,7 +45,9 @@ export function BoardButtonFace({
   title?: string
 }) {
   const label = button.label || 'Button'
-  const icon = button.icon ? <PageIcon icon={button.icon} size={style === 'pill' ? 16 : style === 'round' ? 30 : 24} /> : null
+  const iconSize = style === 'pill' ? 16 : style === 'round' ? 28 : style === 'card' ? 22 : 24
+  const icon = button.icon ? <PageIcon icon={button.icon} size={iconSize} /> : null
+  const keys = style === 'card' ? splitKeys(button.keys) : []
   return (
     <button
       type="button"
@@ -47,33 +59,48 @@ export function BoardButtonFace({
       disabled={waiting}
       onClick={onPress}
       style={{ ['--c' as string]: ICON_COLORS[button.color] }}
-      className={cn('cb-btn', `cb-${style}`, running && 'cb-running', selected && 'cb-selected', button.confirm && 'cb-confirm')}
+      className={cn('cb-btn', `cb-${style}`, style !== 'round' && style !== 'card' && 'cb-k', running && 'cb-running', selected && 'cb-selected', button.confirm && 'cb-confirm')}
     >
-      {style === 'round' ? (
+      {style === 'card' ? (
         <>
-          <span className="cb-cap">{icon}</span>
+          <span className="cb-keys">
+            {keys.length ? (
+              keys.map((k, i) => (
+                <span key={i} className={cn('cb-key cb-k', k.length > 2 && 'cb-key-wide')}>
+                  <span className="cb-legend">{k}</span>
+                </span>
+              ))
+            ) : (
+              <span className="cb-key cb-k cb-key-icon">{icon ? <span className="cb-icon">{icon}</span> : <span className="cb-legend">▶</span>}</span>
+            )}
+          </span>
+          <span className="cb-caption">
+            {keys.length > 0 && icon && <span className="cb-icon">{icon}</span>}
+            <span className="cb-label">{label}</span>
+          </span>
+        </>
+      ) : style === 'round' ? (
+        <>
+          <span className="cb-cap cb-k">{icon && <span className="cb-icon">{icon}</span>}</span>
           <span className="cb-label">{label}</span>
         </>
       ) : (
-        <>
+        <span className="cb-face">
           {icon && <span className="cb-icon">{icon}</span>}
           <span className="cb-label">{label}</span>
-        </>
+        </span>
       )}
       {running && <span className="cb-led" aria-hidden />}
-      {button.confirm && style !== 'pill' && style !== 'round' && <span className="cb-tag">asks first</span>}
+      {button.confirm && (style === 'raised' || style === 'keycap' || style === 'card') && <span className="cb-tag">asks first</span>}
     </button>
   )
 }
 
-/**
- * The 3D view gallery (like PowerPoint's 3-D rotation presets): a small preview of the button in
- * each view. `inherit` adds a first choice that follows the board.
- */
-function ViewGallery({ value, onChange, color, style, inherit }: { value: ButtonView | null; onChange: (v: ButtonView | null) => void; color: BoardButton['color']; style: ButtonStyle; inherit?: ButtonView }) {
+/** Look: 3D keys seen from above, or flat. `inherit` adds a first choice that follows the board. */
+function ViewChoice({ value, onChange, color, inherit }: { value: ButtonView | null; onChange: (v: ButtonView | null) => void; color: BoardButton['color']; inherit?: ButtonView }) {
   const choices: Array<ButtonView | null> = [...(inherit ? [null] : []), ...(Object.keys(BUTTON_VIEWS) as ButtonView[])]
   return (
-    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={inherit ? 'Button 3D view' : 'Board 3D view'}>
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={inherit ? 'Button look' : 'Board look'}>
       {choices.map((v) => {
         const shown = v ?? inherit!
         const name = v ? BUTTON_VIEWS[v] : `Board (${BUTTON_VIEWS[inherit!]})`
@@ -86,10 +113,10 @@ function ViewGallery({ value, onChange, color, style, inherit }: { value: Button
             aria-label={name}
             title={name}
             onClick={() => onChange(v)}
-            className={cn('flex w-[76px] flex-col items-center gap-1 rounded-md border px-1 pb-1 pt-2.5 text-[10px] leading-tight', value === v ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-200' : 'border-black/10 hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10')}
+            className={cn('flex items-center gap-2 rounded-md border px-2 py-1 text-xs', value === v ? 'border-blue-400 bg-blue-50 font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-200' : 'border-black/10 hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10')}
           >
-            <span aria-hidden className={cn('cb-btn cb-preview', `cb-${style === 'round' || style === 'pill' ? 'raised' : style}`)} data-view={shown} style={{ ['--c' as string]: ICON_COLORS[color] }} />
-            <span className="mt-1 text-center">{v ? BUTTON_VIEWS[v].replace(' (no 3D)', '') : 'Board'}</span>
+            <span aria-hidden className="cb-btn cb-raised cb-k cb-preview" data-view={shown} style={{ ['--c' as string]: ICON_COLORS[color] }} />
+            {name}
           </button>
         )
       })}
@@ -130,9 +157,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const setButtons = (next: BoardButton[]) => updateAttributes({ buttons: next, trusted: true })
   const patch = (id: string, p: Partial<BoardButton>) => setButtons(current().map((b) => (b.id === id ? { ...b, ...p } : b)))
   const styleOf = (b: BoardButton) => b.style ?? a.style
-  const viewOf = (b: BoardButton): ButtonView => b.view ?? a.view ?? 'front'
-  const [boardViewOpen, setBoardViewOpen] = useState(false)
-  const boardViewRef = useRef<HTMLButtonElement>(null)
+  const viewOf = (b: BoardButton): ButtonView => b.view ?? (a.view === 'flat' ? 'flat' : 'top')
   const shellOf = (b: BoardButton) => effectiveShell(b.shell ?? a.shell, platform)
 
   const execute = (b: BoardButton) => {
@@ -194,22 +219,8 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
                 </option>
               ))}
             </select>
-            <span className="opacity-60">3D view</span>
-            <button ref={boardViewRef} type="button" aria-label="Board 3D view picker" onClick={() => setBoardViewOpen((o) => !o)} className={field}>
-              {BUTTON_VIEWS[a.view ?? 'front']} ▾
-            </button>
-            <Popover open={boardViewOpen} onClose={() => setBoardViewOpen(false)} anchor={boardViewRef} className="w-[420px] p-2">
-              <div className="mb-1.5 px-1 text-[11px] font-medium opacity-60">3D view for buttons that don&rsquo;t choose their own</div>
-              <ViewGallery
-                value={a.view ?? 'front'}
-                color="blue"
-                style={a.style}
-                onChange={(v) => {
-                  updateAttributes({ view: v ?? 'front' })
-                  setBoardViewOpen(false)
-                }}
-              />
-            </Popover>
+            <span className="opacity-60">Look</span>
+            <ViewChoice value={a.view === 'flat' ? 'flat' : 'top'} color="blue" onChange={(v) => updateAttributes({ view: v ?? 'top' })} />
             <span className="opacity-60">Shell</span>
             <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
               {shellsFor(platform).map((s) => (
@@ -275,7 +286,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
           </label>
           <input id={`lbl-${sel.id}`} aria-label="Button label" value={sel.label} onChange={(e) => patch(sel.id, { label: e.target.value.slice(0, 80) })} className={field} />
 
-          <span className="opacity-60">Look</span>
+          <span className="opacity-60">Icon · colour</span>
           <div className="flex flex-wrap items-center gap-2">
             <button ref={iconRef} type="button" aria-label="Button icon" onClick={() => setIconOpen((o) => !o)} className={cn(field, 'flex h-8 min-w-[44px] items-center justify-center gap-1')}>
               {sel.icon ? <PageIcon icon={sel.icon} size={18} /> : <span className="text-xs opacity-50">Icon</span>}
@@ -326,8 +337,18 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             ))}
           </div>
 
-          <span className="self-start pt-2 opacity-60">3D view</span>
-          <ViewGallery value={sel.view} onChange={(v) => patch(sel.id, { view: v })} color={sel.color} style={styleOf(sel)} inherit={a.view ?? 'front'} />
+          <span className="opacity-60">Look</span>
+          <ViewChoice value={sel.view} onChange={(v) => patch(sel.id, { view: v })} color={sel.color} inherit={a.view === 'flat' ? 'flat' : 'top'} />
+
+          {styleOf(sel) === 'card' && (
+            <>
+              <span className="opacity-60">Keys</span>
+              <div className="flex items-center gap-2">
+                <input aria-label="Key text" value={sel.keys} onChange={(e) => patch(sel.id, { keys: e.target.value.slice(0, 40) })} placeholder="e.g. Ctrl+1 (empty: the icon)" spellCheck={false} className={cn(field, 'w-[220px]')} />
+                <span className="text-xs opacity-50">Text on the keycaps; + between keys</span>
+              </div>
+            </>
+          )}
 
           <span className="self-start pt-1 opacity-60">Command</span>
           <div className="rounded-md border border-black/10 bg-[#f7f6f3] px-2 py-1.5 dark:border-white/15 dark:bg-[#1f1f1f]">

@@ -3,12 +3,12 @@ import { withBlockBoundary } from '@/components/ui/ErrorBoundary'
 import { insertBlockAtCursor } from '../mermaid/MermaidNode'
 import { ControlBoardView } from './ControlBoardView'
 import { MAX_SAVED_OUTPUT, isShell } from '@/lib/terminal'
-import { isButtonStyle, isButtonView, normalizeButtons } from '@/lib/controlBoard'
+import { isButtonStyle, normalizeButtons, readView } from '@/lib/controlBoard'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     controlBoard: {
-      /** Inserts an empty control board, open for editing. */
+      /** Inserts an empty control board (card buttons), open for editing. */
       insertControlBoard: () => ReturnType
     }
   }
@@ -41,8 +41,8 @@ export const ControlBoardNode = Node.create({
       buttons: { default: [], parseHTML: (el) => parseButtons(el), renderHTML: (a) => ({ 'data-buttons': JSON.stringify(a.buttons ?? []) }) },
       /** Style of buttons that don't choose their own. */
       style: { default: 'raised', parseHTML: (el) => (isButtonStyle(el.getAttribute('data-style')) ? el.getAttribute('data-style') : 'raised'), renderHTML: (a) => ({ 'data-style': a.style }) },
-      /** 3D view of buttons that don't choose their own. */
-      view: { default: 'front', parseHTML: (el) => (isButtonView(el.getAttribute('data-view')) ? el.getAttribute('data-view') : 'front'), renderHTML: (a) => ({ 'data-view': a.view }) },
+      /** Look (3D top view or flat) of buttons that don't choose their own. */
+      view: { default: 'top', parseHTML: (el) => readView(el.getAttribute('data-view')) ?? 'top', renderHTML: (a) => ({ 'data-view': a.view }) },
       /** Shell and folder for buttons that don't choose their own (null: the system's usual shell). */
       shell: { default: null, parseHTML: (el) => (isShell(el.getAttribute('data-shell')) ? el.getAttribute('data-shell') : null), renderHTML: (a) => (a.shell ? { 'data-shell': a.shell } : {}) },
       cwd: { default: '', parseHTML: (el) => el.getAttribute('data-cwd') ?? '', renderHTML: (a) => (a.cwd ? { 'data-cwd': a.cwd } : {}) },
@@ -84,7 +84,7 @@ export const ControlBoardNode = Node.create({
       insertControlBoard:
         () =>
         ({ tr, dispatch, state }) => {
-          if (dispatch) insertBlockAtCursor(tr, state, this.type.create({ trusted: true }))
+          if (dispatch) insertBlockAtCursor(tr, state, this.type.create({ trusted: true, style: 'card' }))
           return true
         },
     }

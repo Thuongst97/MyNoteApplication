@@ -5,6 +5,7 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { api } from '@/lib/api'
 import { ControlBoardNode } from '@/components/Editor/controlBoard/ControlBoardNode'
+import { splitKeys } from '@/components/Editor/controlBoard/ControlBoardView'
 import { filterSlashCommands } from '@/components/Editor/slashCommands'
 import { normalizeButton, normalizeButtons, newButton, MAX_BUTTONS } from '@/lib/controlBoard'
 import { docToMarkdown } from '@/lib/toMarkdown'
@@ -41,8 +42,8 @@ describe('control board data', () => {
     expect(normalizeButtons(Array.from({ length: 80 }, (_, i) => ({ id: `b${i}` })))).toHaveLength(MAX_BUTTONS)
     expect(normalizeButtons('nope')).toEqual([])
     expect(newButton(1)).toMatchObject({ label: 'Button 2', color: 'green', command: '', view: null })
-    expect(normalizeButton({ view: 'isometric-left' })!.view).toBe('isometric-left')
-    expect(normalizeButton({ view: 'upside-down' })!.view).toBeNull()
+    expect(normalizeButton({ view: 'upside-down' })!.view).toBe('top')
+    expect(normalizeButton({})!.view).toBeNull()
   })
 })
 
@@ -154,34 +155,51 @@ describe('control board: edit', () => {
   })
 })
 
-describe('control board: 3D views and flat buttons', () => {
-  it('each button can have its own 3D view (or follow the board); the board view applies to the rest', async () => {
+describe('control board: 3D top view, flat, and card buttons', () => {
+  it('buttons are 3D (top view) unless the button or the board is set to Flat', async () => {
     render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
-    expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('front')
+    expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('top')
     press('Edit board')
     press('A')
-    const gallery = screen.getByRole('radiogroup', { name: 'Button 3D view' })
-    expect(within(gallery).getAllByRole('radio')).toHaveLength(11) // Board + flat + front + 8 views
-    fireEvent.click(within(gallery).getByRole('radio', { name: 'Isometric left' }))
-    expect(attrs().buttons[0].view).toBe('isometric-left')
-    await waitFor(() => expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('isometric-left'))
-    // Board default: Flat (no 3D) for buttons without their own view.
-    press('Board 3D view picker')
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Board 3D view' })).getByRole('radio', { name: 'Flat (no 3D)' }))
+    const look = screen.getByRole('radiogroup', { name: 'Button look' })
+    expect(within(look).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Board (3D (top view))', '3D (top view)', 'Flat'])
+    fireEvent.click(within(look).getByRole('radio', { name: 'Flat' }))
+    expect(attrs().buttons[0].view).toBe('flat')
+    await waitFor(() => expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('flat'))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Board look' })).getByRole('radio', { name: 'Flat' }))
     expect(attrs().view).toBe('flat')
     await waitFor(() => expect(document.querySelector('[data-board-button="b"]')!.getAttribute('data-view')).toBe('flat'))
-    expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-view')).toBe('isometric-left')
-    // Back to following the board.
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Button 3D view' })).getByRole('radio', { name: /^Board/ }))
-    expect(attrs().buttons[0].view).toBeNull()
   })
 
-  it('the board view is kept when copied; unknown views fall back to Front', () => {
-    const e = makeEditor({ type: 'doc', content: [{ type: 'controlBoard', attrs: { view: 'perspective-left', buttons: [btn('a', 'A', { view: 'oblique-right' })] } }] })
+  it('card buttons show their keys on keycaps (or the icon), then the label', async () => {
+    render(<Harness attrs={{ style: 'card', buttons: [btn('a', 'Format cells', { keys: 'Ctrl+1' }), btn('b', 'Build', { icon: '📦' })] }} />)
+    const a = document.querySelector('[data-board-button="a"]')!
+    expect([...a.querySelectorAll('.cb-key .cb-legend')].map((k) => k.textContent)).toEqual(['Ctrl', '1'])
+    expect(a.textContent).toContain('Format cells')
+    expect(document.querySelector('[data-board-button="b"] .cb-key-icon')!.textContent).toBe('📦')
+    press('Edit board')
+    press('Build')
+    fireEvent.change(screen.getByLabelText('Key text'), { target: { value: 'Ctrl+Shift+B' } })
+    expect(attrs().buttons[1].keys).toBe('Ctrl+Shift+B')
+    await waitFor(() => expect(document.querySelectorAll('[data-board-button="b"] .cb-key').length).toBe(3))
+  })
+
+  it('splits key text like a shortcut', () => {
+    expect(splitKeys('Ctrl+1')).toEqual(['Ctrl', '1'])
+    expect(splitKeys(' Ctrl + Shift + F ')).toEqual(['Ctrl', 'Shift', 'F'])
+    expect(splitKeys('Ctrl++')).toEqual(['Ctrl', '+'])
+    expect(splitKeys('')).toEqual([])
+    expect(splitKeys('a+b+c+d+e+f')).toHaveLength(4)
+  })
+
+  it('views from older versions read as 3D; flat is kept when copied', () => {
+    expect(normalizeButton({ view: 'isometric-left' })!.view).toBe('top')
+    expect(normalizeButton({ view: 'flat' })!.view).toBe('flat')
+    const e = makeEditor({ type: 'doc', content: [{ type: 'controlBoard', attrs: { view: 'flat', buttons: [btn('a', 'A', { view: 'flat', keys: 'F5' })] } }] })
     const copy = makeEditor(e.getHTML()).getJSON().content![0].attrs!
-    expect(copy.view).toBe('perspective-left')
-    expect(copy.buttons[0].view).toBe('oblique-right')
-    expect(makeEditor('<div data-type="control-board" data-view="sideways"></div>').getJSON().content![0].attrs!.view).toBe('front')
+    expect(copy.view).toBe('flat')
+    expect(copy.buttons[0]).toMatchObject({ view: 'flat', keys: 'F5' })
+    expect(makeEditor('<div data-type="control-board" data-view="perspective-left"></div>').getJSON().content![0].attrs!.view).toBe('top')
   })
 })
 
@@ -210,6 +228,6 @@ describe('control board in documents', () => {
     expect(filterSlashCommands('buttons')[0].title).toBe('Control board')
     const e = makeEditor('<p></p>')
     e.commands.insertControlBoard()
-    expect(e.getJSON().content!.find((n) => n.type === 'controlBoard')!.attrs).toMatchObject({ buttons: [], trusted: true, style: 'raised' })
+    expect(e.getJSON().content!.find((n) => n.type === 'controlBoard')!.attrs).toMatchObject({ buttons: [], trusted: true, style: 'card', view: 'top' })
   })
 })

@@ -7,29 +7,24 @@ import { MAX_COMMAND, isShell, type ShellId } from './terminal'
 import { newId } from './utils'
 
 export const BUTTON_STYLES = {
-  raised: { label: 'Raised 3D', hint: 'Glossy and colourful; sinks when pressed' },
-  keycap: { label: 'Keycap', hint: 'Calm, like a keyboard key' },
+  card: { label: 'Card', hint: 'A coloured card with keys, icon and label' },
+  raised: { label: 'Colour key', hint: 'A big coloured key' },
+  keycap: { label: 'Keycap', hint: 'A light key, like a keyboard key' },
   round: { label: 'Round', hint: 'Big round arcade button' },
   pill: { label: 'Pill', hint: 'Small and compact' },
 } as const
 export type ButtonStyle = keyof typeof BUTTON_STYLES
 export const isButtonStyle = (v: unknown): v is ButtonStyle => typeof v === 'string' && Object.prototype.hasOwnProperty.call(BUTTON_STYLES, v)
 
-/** 3D views, like PowerPoint's 3-D rotation presets; "flat" has no depth at all. */
+/** How buttons look: 3D keys seen from above (they press down), or flat. */
 export const BUTTON_VIEWS = {
-  flat: 'Flat (no 3D)',
-  front: 'Front',
-  'perspective-above': 'Perspective above',
-  'perspective-below': 'Perspective below',
-  'perspective-left': 'Perspective left',
-  'perspective-right': 'Perspective right',
-  'isometric-left': 'Isometric left',
-  'isometric-right': 'Isometric right',
-  'oblique-left': 'Oblique left',
-  'oblique-right': 'Oblique right',
+  top: '3D (top view)',
+  flat: 'Flat',
 } as const
 export type ButtonView = keyof typeof BUTTON_VIEWS
 export const isButtonView = (v: unknown): v is ButtonView => typeof v === 'string' && Object.prototype.hasOwnProperty.call(BUTTON_VIEWS, v)
+/** Stored views from older versions (perspective, isometric…) read as the 3D top view. */
+export const readView = (v: unknown): ButtonView | null => (v === 'flat' ? 'flat' : typeof v === 'string' && v ? 'top' : null)
 
 export const BUTTON_COLORS = Object.keys(ICON_COLORS) as IconColor[]
 const isColor = (v: unknown): v is IconColor => typeof v === 'string' && (BUTTON_COLORS as string[]).includes(v)
@@ -42,8 +37,10 @@ export interface BoardButton {
   color: IconColor
   /** null: the board's style. */
   style: ButtonStyle | null
-  /** null: the board's 3D view. */
+  /** null: the board's look (3D or flat). */
   view: ButtonView | null
+  /** Card buttons: keys shown on the keycaps, "+" between keys (e.g. "Ctrl+1"); empty: the icon. */
+  keys: string
   command: string
   /** null: the board's shell. */
   shell: ShellId | null
@@ -66,7 +63,8 @@ export function normalizeButton(raw: unknown): BoardButton | null {
     icon: str(b.icon, 64).replace(/[<>"'`&\\\u0000-\u001f]/g, ''),
     color: isColor(b.color) ? b.color : 'blue',
     style: isButtonStyle(b.style) ? b.style : null,
-    view: isButtonView(b.view) ? b.view : null,
+    view: readView(b.view),
+    keys: str(b.keys, 40),
     command: str(b.command, MAX_COMMAND),
     shell: isShell(b.shell) ? b.shell : null,
     cwd: str(b.cwd, 1000),
@@ -87,7 +85,7 @@ export function normalizeButtons(raw: unknown): BoardButton[] {
 /** Colours for new buttons, in turn, so a board starts colourful. */
 const NEW_COLORS: IconColor[] = ['blue', 'green', 'teal', 'purple', 'orange', 'pink', 'gray', 'red']
 export function newButton(index: number): BoardButton {
-  return { id: newId(), label: `Button ${index + 1}`, icon: '▶️', color: NEW_COLORS[index % NEW_COLORS.length], style: null, view: null, command: '', shell: null, cwd: '', confirm: false }
+  return { id: newId(), label: `Button ${index + 1}`, icon: '▶️', color: NEW_COLORS[index % NEW_COLORS.length], style: null, view: null, keys: '', command: '', shell: null, cwd: '', confirm: false }
 }
 
 /** Plain text of a board (search, copy as text): title, then each button's label and command. */
