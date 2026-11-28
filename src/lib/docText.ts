@@ -15,6 +15,7 @@ export function docToText(node: JSONContent | null | undefined): string {
       .join('\n')
   if (node.type === 'mention') return String(node.attrs?.label ?? '')
   if (node.type === 'mermaid') return String(node.attrs?.code ?? '')
+  if (node.type === 'terminalBlock') return `${String(node.attrs?.command ?? '')}\n${String(node.attrs?.output ?? '')}`.trim()
   if (node.type === 'markdown') return String(node.attrs?.source ?? '')
   if (node.type === 'equation' || node.type === 'plantuml') return String(node.attrs?.source ?? '')
   if (node.type === 'htmlBlock') return htmlToText(String(node.attrs?.source ?? ''))

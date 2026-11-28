@@ -1,4 +1,5 @@
 import { iconText } from './techIcons'
+import { SHELLS, isShell } from './terminal'
 import type { JSONContent } from '@tiptap/react'
 
 /**
@@ -91,6 +92,11 @@ function block(n: JSONContent): string {
     }
     case 'table':
       return table(n)
+    case 'terminalBlock': {
+      const lang = SHELLS[isShell(a.shell) ? a.shell : 'bash'].language
+      const out = String(a.output ?? '').replace(/\n+$/, '')
+      return [fence(lang === 'dos' ? 'bat' : lang, String(a.command ?? '')), ...(out ? [fence('text', out)] : [])].join('\n\n')
+    }
     case 'mermaid':
       return fence('mermaid', String(a.code ?? ''))
     case 'plantuml':

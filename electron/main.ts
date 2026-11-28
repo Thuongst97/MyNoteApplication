@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem as ElectronClipboardItem, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem as ElectronClipboardItem, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import { SANDBOX_SCHEME, isAllowedFrameUrl, sandboxResponse } from './sandbox'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
@@ -17,6 +17,7 @@ import { existsSync } from 'node:fs'
 import { contextMenuTemplate } from './contextMenu'
 import { translationWarning } from './archCheck'
 import { renderPlantUml } from './plantuml'
+import { TerminalRunner } from './terminal'
 import { inlineAssetImages, safeSvgFile, singleImageSrc } from './clipboardRich'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -64,6 +65,25 @@ const on = (channel: string, fn: (e: IpcMainEvent) => void) =>
   ipcMain.on(channel, (e) => {
     if (trusted(e)) fn(e)
   })
+
+/** One command runner per window; its commands stop when the window goes away. */
+const terminals = new Map<number, TerminalRunner>()
+function terminalFor(contents: WebContents): TerminalRunner {
+  let runner = terminals.get(contents.id)
+  if (!runner) {
+    const send = (channel: string, ...args: unknown[]) => {
+      if (!contents.isDestroyed()) contents.send(channel, ...args)
+    }
+    const created = new TerminalRunner({ data: (runId, stream, text) => send('terminal:data', runId, stream, text), exit: (x) => send('terminal:exit', x) })
+    contents.once('destroyed', () => {
+      created.killAll()
+      terminals.delete(contents.id)
+    })
+    terminals.set(contents.id, created)
+    runner = created
+  }
+  return runner
+}
 
 /** Puts HTML (+ plain text) on the clipboard with stored images embedded, and a single image as a picture. */
 async function writeRichClipboard(html: string, text: string) {
@@ -624,6 +644,9 @@ function registerIpc() {
     return { ok: true as const, path: r.filePath }
   })
 
+  // Terminal blocks: run a saved command when the user presses Run; output streams back to that page.
+  handle('terminal:run', (e, req: unknown) => terminalFor(e.sender).run(req))
+  handle('terminal:kill', (e, runId: unknown) => terminalFor(e.sender).kill(runId))
   handle('plantuml:render', (_e, server: string, source: string) => renderPlantUml(server, source, (url, init) => net.fetch(String(url), init)))
 
   // ---- Page files (export / import) ---------------------------------------
@@ -701,6 +724,7 @@ function registerIpc() {
 
 app.on('before-quit', () => {
   isQuitting = true
+  for (const r of terminals.values()) r.killAll()
   // Best effort: a missing/stale cache only means changed pages are re-read next start.
   void storage?.flushIndex()
 })

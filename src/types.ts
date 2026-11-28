@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
+import type { TerminalExit, TerminalRunRequest, TerminalStream } from './lib/terminal'
 
 /** Lightweight page metadata used to build the sidebar tree. */
 export type PageKind = 'doc' | 'whiteboard' | 'slides' | 'html'
@@ -111,6 +112,13 @@ export interface ElectronAPI {
     writeRich: (html: string, text: string) => Promise<void>
     /** Embeds the stored images of what was just copied (so it pastes into other apps). */
     inlineImages: () => Promise<void>
+  }
+  /** Terminal blocks: runs a saved command on this computer (only when the user presses Run). */
+  terminal: {
+    run: (req: TerminalRunRequest) => Promise<{ ok: true } | { error: string }>
+    kill: (runId: string) => Promise<boolean>
+    onData: (cb: (runId: string, stream: TerminalStream, text: string) => void) => () => void
+    onExit: (cb: (exit: TerminalExit) => void) => () => void
   }
   diagrams: {
     /** Copies a diagram picture (PNG bytes). */

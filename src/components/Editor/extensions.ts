@@ -9,6 +9,7 @@ import { BackgroundColor, Color, FontSize, TextStyle } from '@tiptap/extension-t
 import { SlashCommand } from './SlashCommand'
 import { EmojiInsert } from './emoji/EmojiInsert'
 import { InlineIcon } from './emoji/InlineIcon'
+import { TerminalNode } from './terminal/TerminalNode'
 import { CodeBlockNode } from './code/CodeBlockNode'
 import { MarkdownNode } from './markdown/MarkdownNode'
 import { HtmlNode } from './html/HtmlNode'
@@ -125,5 +126,6 @@ export function createEditorExtensions(opts: EditorExtensionOptions = {}): AnyEx
     SlashCommand,
     EmojiInsert,
     InlineIcon,
+    TerminalNode,
   ]
 }

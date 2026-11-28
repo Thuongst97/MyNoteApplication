@@ -51,6 +51,20 @@ const api: ElectronAPI = {
     writeRich: (html: string, text: string) => ipcRenderer.invoke('clipboard:write-rich', html, text),
     inlineImages: () => ipcRenderer.invoke('clipboard:inline-images'),
   },
+  terminal: {
+    run: (req) => ipcRenderer.invoke('terminal:run', req),
+    kill: (runId) => ipcRenderer.invoke('terminal:kill', runId),
+    onData: (cb) => {
+      const listener = (_e: IpcRendererEvent, runId: string, stream: 'stdout' | 'stderr', text: string) => cb(runId, stream, text)
+      ipcRenderer.on('terminal:data', listener)
+      return () => ipcRenderer.removeListener('terminal:data', listener)
+    },
+    onExit: (cb) => {
+      const listener = (_e: IpcRendererEvent, exit: Parameters<typeof cb>[0]) => cb(exit)
+      ipcRenderer.on('terminal:exit', listener)
+      return () => ipcRenderer.removeListener('terminal:exit', listener)
+    },
+  },
   diagrams: {
     copyImage: (png: Uint8Array) => ipcRenderer.invoke('diagram:copy', png),
     save: (svg: string, png: Uint8Array, name: string) => ipcRenderer.invoke('diagram:save', svg, png, name),

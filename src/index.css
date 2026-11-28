@@ -1265,3 +1265,24 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .code-hl-wrap textarea.code-hl-layer { color: transparent; -webkit-text-fill-color: transparent; caret-color: #1f2328; }
 .dark .code-hl-wrap textarea.code-hl-layer { caret-color: #e6e6e6; }
 .code-hl-wrap textarea.code-hl-layer::placeholder { color: rgba(127, 127, 127, 0.55); -webkit-text-fill-color: rgba(127, 127, 127, 0.55); }
+
+/* Terminal blocks: the command line is compact (no code-editor padding); the output has its own look. */
+.terminal-command .code-hl-layer {
+  padding: 0;
+  line-height: 1.5;
+  scrollbar-gutter: auto;
+}
+.notion-editor .terminal-block pre[data-terminal-output] {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: rgba(0, 0, 0, 0.035);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dark .notion-editor .terminal-block pre[data-terminal-output] {
+  background: rgba(0, 0, 0, 0.25);
+  color: #e6e6e6;
+}

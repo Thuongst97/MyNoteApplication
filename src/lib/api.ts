@@ -106,6 +106,7 @@ function createBrowserApi(): ElectronAPI {
       inlineImages: async () => {},
     },
     diagrams: { copyImage: async () => {}, save: async () => ({ ok: false }) },
+    terminal: { run: async () => ({ error: 'Running commands needs the desktop app.' }), kill: async () => false, onData: () => () => {}, onExit: () => () => {} },
     pageMenu: { setOnPage: () => {}, onCopyPage: () => () => {} },
     spellcheck: { set: () => {}, onTurnedOff: () => () => {} },
     zoom: {

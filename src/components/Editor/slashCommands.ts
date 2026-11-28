@@ -2,6 +2,7 @@ import type { Editor, Range } from '@tiptap/react'
 import { INTERACTIVE_TEMPLATE } from './html/HtmlView'
 import { pickAndInsertImages } from '@/lib/images'
 import { useAppStore } from '@/stores/useAppStore'
+import { api } from '@/lib/api'
 import { autoSaver } from '@/lib/autoSave'
 import { newId } from '@/lib/utils'
 import { newMindMap } from './mindmap/mindmapModel'
@@ -40,6 +41,7 @@ import {
   Type,
   Zap,
   Smile,
+  SquareTerminal,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -230,6 +232,20 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     icon: FileText,
     keywords: ['md', 'markdown', 'readme', 'doc', 'import', 'gfm'],
     run: (e, r) => e.chain().focus().deleteRange(r).insertMarkdown().run(),
+  },
+  {
+    title: 'Terminal',
+    description: 'Note a command, press Run, and see its output here.',
+    icon: SquareTerminal,
+    keywords: ['terminal', 'shell', 'command', 'cli', 'console', 'run', 'bash', 'zsh', 'cmd', 'script', 'powershell', 'ps'],
+    run: (e, r) => e.chain().focus().deleteRange(r).insertTerminal().run(),
+  },
+  {
+    title: 'PowerShell',
+    description: 'A PowerShell command you can run from the page.',
+    icon: SquareTerminal,
+    keywords: ['powershell', 'pwsh', 'ps1', 'windows', 'terminal', 'command'],
+    run: (e, r) => e.chain().focus().deleteRange(r).insertTerminal({ shell: api.platform === 'win32' ? 'powershell' : 'pwsh' }).run(),
   },
   {
     title: 'Emoji',

@@ -28,7 +28,7 @@ to keep tasks in. PremiumNote puts them in **one workspace that runs on your own
 - ⚡ **Fast and offline.** Opens instantly and works on a plane. Nothing to sync, nothing to wait for.
 - 🧩 **Blocks for everything.** Text, tables, charts, code, diagrams, drawings, mind maps, maths and live web pages, all in the same page.
 - 🎨 **Looks premium.** 13 app themes, illustrated covers, and presentation themes that make your slides look designed.
-- 🛠 **Made for builders.** Mermaid and PlantUML diagrams, highlighted code, Markdown, and interactive HTML that you can run, all built in.
+- 🛠 **Made for builders.** Mermaid and PlantUML diagrams, highlighted code, Markdown, interactive HTML, and terminal blocks that run your commands, all built in.
 
 ---
 
@@ -43,6 +43,7 @@ Drag blocks with the ⋮⋮ handle, nest pages as deep as you like, and drag pag
 - **Office-style formatting:** font colour and fill palettes, text alignment, and text sizes.
 - **Links between pages:** type `@` or `[[` to link a page, link to a single block, see backlinks, and explore everything in the **Graph view**.
 - **Find anything:** `Ctrl+F` in a page, or `Ctrl+Shift+F` across all your pages.
+- **Terminal blocks:** type `/terminal` (or `/powershell`), note a command and press **Run**: the output appears right under it and is saved with the page. PowerShell, Command Prompt, Bash and Zsh; choose the folder it runs in; **Stop** ends long commands. Commands from imported or pasted pages ask before they run.
 - **Emoji and tech icons:** search all 1,800+ emoji, plus 200+ vector tech icons (network, database, USB, software…) and protocol badges (CAN, SOME/IP, MQTT, USB…) in 9 colours, for page icons, callouts and text. In text, type `:` and a word (`:can`, `:rocket`) or press `Ctrl+;`.
 
 ### 🧭 Diagram: from text or by hand

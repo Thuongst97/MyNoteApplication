@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import os from 'node:os'
+import path from 'node:path'
+import { TerminalRunner, resolveCwd } from '../../electron/terminal'
+import type { TerminalExit } from '../../src/lib/terminal'
+
+function collect() {
+  const out: { stream: string; text: string }[] = []
+  let resolve!: (x: TerminalExit) => void
+  const done = new Promise<TerminalExit>((r) => (resolve = r))
+  return { sink: { data: (_id: string, stream: string, text: string) => out.push({ stream, text }), exit: (x: TerminalExit) => resolve(x) }, out, done }
+}
+const text = (out: { stream: string; text: string }[], stream: string) => out.filter((o) => o.stream === stream).map((o) => o.text).join('')
+const unix = process.platform !== 'win32'
+
+describe.runIf(unix)('terminal runner (real shell)', () => {
+  it('streams stdout and stderr and reports the exit code', async () => {
+    const c = collect()
+    const r = new TerminalRunner(c.sink, 'linux')
+    expect(r.run({ runId: 'a1', command: 'echo hello; echo oops 1>&2; exit 3', shell: 'bash', cwd: '' })).toEqual({ ok: true })
+    const exit = await c.done
+    expect(exit).toMatchObject({ runId: 'a1', code: 3, signal: null })
+    expect(text(c.out, 'stdout')).toBe('hello\n')
+    expect(text(c.out, 'stderr')).toBe('oops\n')
+    expect(r.running).toBe(0)
+  })
+
+  it('runs in the chosen folder (home when empty, ~ expanded)', async () => {
+    for (const [cwd, want] of [['', os.homedir()], ['~', os.homedir()], [os.tmpdir(), os.tmpdir()]]) {
+      const c = collect()
+      new TerminalRunner(c.sink, 'linux').run({ runId: 'pwd', command: 'pwd -P', shell: 'sh', cwd })
+      await c.done
+      expect(text(c.out, 'stdout').trim()).toBe(path.resolve(require('node:fs').realpathSync(want)))
+    }
+  })
+
+  it('Stop ends the command and what it started', async () => {
+    const c = collect()
+    const r = new TerminalRunner(c.sink, 'linux')
+    r.run({ runId: 'long', command: 'sleep 30 & sleep 30; echo never', shell: 'bash', cwd: '' })
+    await new Promise((res) => setTimeout(res, 150))
+    expect(r.kill('long')).toBe(true)
+    const exit = await c.done
+    expect(exit.signal).toBe('SIGTERM')
+    expect(text(c.out, 'stdout')).not.toContain('never')
+  })
+
+  it('stops every command when the window goes away', async () => {
+    const c = collect()
+    const r = new TerminalRunner(c.sink, 'linux')
+    r.run({ runId: 'w', command: 'sleep 30', shell: 'sh', cwd: '' })
+    await new Promise((res) => setTimeout(res, 100))
+    r.killAll()
+    expect((await c.done).signal).toBe('SIGTERM')
+  })
+})
+
+describe('terminal runner checks every request', () => {
+  const runner = () => new TerminalRunner({ data: () => {}, exit: () => {} }, 'linux', vi.fn() as never)
+  it('refuses bad ids, empty or huge commands, unknown shells and shells from another system', () => {
+    const r = runner()
+    expect(r.run({ runId: '../x', command: 'ls', shell: 'bash' })).toEqual({ error: 'Invalid run.' })
+    expect(r.run({ runId: 'a', command: '  ', shell: 'bash' })).toEqual({ error: 'Type a command first.' })
+    expect(r.run({ runId: 'a', command: 'x'.repeat(20_001), shell: 'bash' })).toMatchObject({ error: expect.stringMatching(/too long/) })
+    expect(r.run({ runId: 'a', command: 'ls', shell: 'python' })).toMatchObject({ error: expect.stringMatching(/not available/) })
+    expect(r.run({ runId: 'a', command: 'dir', shell: 'cmd' })).toMatchObject({ error: expect.stringMatching(/not available/) })
+    expect(r.run(null)).toEqual({ error: 'Invalid run.' })
+  })
+
+  it('folders must be full paths that exist', () => {
+    expect(resolveCwd('', '/home/u')).toBe('/home/u')
+    expect(resolveCwd('relative/dir')).toMatchObject({ error: expect.stringMatching(/full path/) })
+    expect(resolveCwd('/no/such/folder/xyz')).toMatchObject({ error: expect.stringMatching(/not found/) })
+    expect(resolveCwd(os.tmpdir())).toBe(os.tmpdir())
+    expect(runner().run({ runId: 'a', command: 'ls', shell: 'bash', cwd: '/no/such/folder/xyz' })).toMatchObject({ error: expect.stringMatching(/not found/) })
+  })
+
+  it('a missing shell is reported plainly; the same run cannot start twice', async () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 1 })
+    const spawnFn = vi.fn(() => child)
+    let exit: TerminalExit | null = null
+    const r = new TerminalRunner({ data: () => {}, exit: (x) => (exit = x) }, 'linux', spawnFn as never)
+    expect(r.run({ runId: 'z', command: 'ls', shell: 'zsh', cwd: '' })).toEqual({ ok: true })
+    expect(spawnFn).toHaveBeenCalledWith('zsh', ['-c', 'ls'], expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'], detached: true }))
+    expect(r.run({ runId: 'z', command: 'ls', shell: 'zsh', cwd: '' })).toEqual({ error: 'Already running.' })
+    child.emit('error', Object.assign(new Error('spawn zsh ENOENT'), { code: 'ENOENT' }))
+    expect(exit).toMatchObject({ runId: 'z', code: null, error: 'zsh is not installed (or not on the PATH).' })
+  })
+
+  it('caps runaway output', () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 1 })
+    const data: string[] = []
+    const r = new TerminalRunner({ data: (_i, _s, t) => data.push(t), exit: () => {} }, 'linux', vi.fn(() => child) as never)
+    r.run({ runId: 'big', command: 'yes', shell: 'bash', cwd: '' })
+    const mb = Buffer.from('y\n'.repeat(500_000))
+    for (let i = 0; i < 8; i++) child.stdout.emit('data', mb)
+    expect(data.at(-1)).toMatch(/Output too long/)
+    expect(data.length).toBe(6)
+  })
+
+  it('on Windows, Stop ends the whole process tree', () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 4242 })
+    const spawnFn = vi.fn(() => child)
+    const r = new TerminalRunner({ data: () => {}, exit: () => {} }, 'win32', spawnFn as never)
+    r.run({ runId: 'w', command: 'ping -t localhost', shell: 'cmd', cwd: '' })
+    expect(spawnFn.mock.calls[0][2]).toMatchObject({ windowsVerbatimArguments: true, windowsHide: true, detached: false })
+    r.kill('w')
+    expect(spawnFn).toHaveBeenLastCalledWith('taskkill', ['/pid', '4242', '/T', '/F'], expect.anything())
+  })
+})

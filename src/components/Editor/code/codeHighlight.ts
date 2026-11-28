@@ -1,5 +1,7 @@
 import { common, createLowlight } from 'lowlight'
 import java from 'highlight.js/lib/languages/java'
+import powershell from 'highlight.js/lib/languages/powershell'
+import dos from 'highlight.js/lib/languages/dos'
 import type { HLJSApi, Language } from 'highlight.js'
 import { mermaidGrammar } from './mermaidGrammar'
 import { MERMAID_START } from '../mermaid/renderMermaid'
@@ -7,6 +9,8 @@ import { MERMAID_START } from '../mermaid/renderMermaid'
 /** Shared highlighter with the ~35 most common languages (kotlin, ts, python, go, sql…) plus Mermaid. */
 const base = createLowlight(common)
 base.register('mermaid', mermaidGrammar)
+base.register('powershell', powershell)
+base.register('dos', dos)
 
 /** Android Interface Definition Language: Java syntax plus AIDL's own keywords. */
 function aidl(hljs: HLJSApi): Language {
@@ -30,6 +34,7 @@ const LABELS: Record<string, string> = {
   csharp: 'C#',
   css: 'CSS',
   diff: 'Diff',
+  dos: 'Batch (cmd)',
   go: 'Go',
   graphql: 'GraphQL',
   ini: 'INI / TOML',
@@ -46,6 +51,7 @@ const LABELS: Record<string, string> = {
   perl: 'Perl',
   php: 'PHP',
   plaintext: 'Plain text',
+  powershell: 'PowerShell',
   python: 'Python',
   r: 'R',
   ruby: 'Ruby',
@@ -194,7 +200,7 @@ const EXTENSIONS: Record<string, string> = {
   go: 'go', graphql: 'graphql', gql: 'graphql', ini: 'ini', toml: 'ini', properties: 'ini', java: 'java', js: 'javascript', mjs: 'javascript',
   cjs: 'javascript', jsx: 'javascript', json: 'json', kt: 'kotlin', kts: 'kotlin', gradle: 'kotlin', less: 'less', lua: 'lua',
   mk: 'makefile', md: 'markdown', mmd: 'mermaid', m: 'objectivec', mm: 'objectivec', pl: 'perl', php: 'php', txt: 'plaintext',
-  py: 'python', r: 'r', rb: 'ruby', rs: 'rust', scss: 'scss', sh: 'bash', bash: 'bash', zsh: 'bash', sql: 'sql', swift: 'swift',
+  py: 'python', ps1: 'powershell', psm1: 'powershell', bat: 'dos', cmd: 'dos', r: 'r', rb: 'ruby', rs: 'rust', scss: 'scss', sh: 'bash', bash: 'bash', zsh: 'bash', sql: 'sql', swift: 'swift',
   ts: 'typescript', tsx: 'typescript', vb: 'vbnet', wat: 'wasm', html: 'xml', htm: 'xml', xml: 'xml', svg: 'xml', yml: 'yaml', yaml: 'yaml',
 }
 

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { effectiveShell, formatDuration, keepTail, shellInvocation, shellsFor, stripAnsi } from '@/lib/terminal'
+
+describe('terminal helpers', () => {
+  it('offers the usual shell of each system first', () => {
+    expect(shellsFor('win32')[0]).toBe('powershell')
+    expect(shellsFor('darwin')[0]).toBe('zsh')
+    expect(shellsFor('linux')[0]).toBe('bash')
+    expect(shellsFor('win32')).toContain('cmd')
+    expect(shellsFor('linux')).not.toContain('cmd')
+  })
+
+  it('falls back to the usual shell when the saved one does not exist here', () => {
+    expect(effectiveShell(null, 'win32')).toBe('powershell')
+    expect(effectiveShell('cmd', 'darwin')).toBe('zsh')
+    expect(effectiveShell('bash', 'win32')).toBe('bash')
+    expect(effectiveShell('evil', 'linux')).toBe('bash')
+  })
+
+  it('passes the command as one argument (never through a command line), with UTF-8 output', () => {
+    const ps = shellInvocation('powershell', 'Get-ChildItem; "a b"', 'win32')
+    expect(ps.file).toBe('powershell.exe')
+    expect(ps.args).toContain('-NoProfile')
+    expect(ps.args.at(-1)).toMatch(/OutputEncoding.*\nGet-ChildItem; "a b"$/s)
+    expect(shellInvocation('bash', 'ls -la; echo "$HOME"', 'linux')).toEqual({ file: 'bash', args: ['-c', 'ls -la; echo "$HOME"'] })
+    // A Mac app needs a login shell to see the user's PATH.
+    expect(shellInvocation('zsh', 'brew list', 'darwin').args).toEqual(['-l', '-c', 'brew list'])
+    const cmd = shellInvocation('cmd', 'dir\n\necho done', 'win32')
+    expect(cmd).toMatchObject({ file: 'cmd.exe', verbatim: true })
+    expect(cmd.args.at(-1)).toBe('"chcp 65001>nul & dir & echo done"')
+  })
+
+  it('removes color codes and keeps the end of long output', () => {
+    expect(stripAnsi('\u001b[32mgreen\u001b[0m line\r\nnext')).toBe('green line\nnext')
+    expect(stripAnsi('\u001b]0;title\u0007text')).toBe('text')
+    const long = Array.from({ length: 5000 }, (_, i) => `line ${i}`).join('\n')
+    const kept = keepTail(long, 1000)
+    expect(kept.startsWith('… (')).toBe(true)
+    expect(kept.endsWith('line 4999')).toBe(true)
+    expect(kept.length).toBeLessThan(1100)
+    expect(keepTail('short', 1000)).toBe('short')
+  })
+
+  it('formats run times', () => {
+    expect(formatDuration(850)).toBe('850 ms')
+    expect(formatDuration(1234)).toBe('1.2 s')
+    expect(formatDuration(42_000)).toBe('42 s')
+    expect(formatDuration(125_000)).toBe('2 min 5 s')
+  })
+})
