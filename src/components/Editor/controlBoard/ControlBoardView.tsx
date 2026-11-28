@@ -1,17 +1,18 @@
 import { useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
-import { ArrowLeft, ArrowRight, Check, Copy, Eraser, Pencil, Play, Plus, ShieldAlert, ShieldQuestion, Square, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Copy, Eraser, Pencil, Play, Plus, ShieldAlert, ShieldQuestion, Square, Trash2 } from 'lucide-react'
 import { HighlightedTextarea } from '../code/HighlightedTextarea'
-import { RunOutput, statusFromExitCode, useCommandRun } from '../terminal/useCommandRun'
+import { RunOutput, statusFromExitCode, useCommandRuns, type LiveRun } from '../terminal/useCommandRun'
 import { Popover } from '@/components/ui/Popover'
 import { IconChooser } from '@/components/ui/IconChooser'
 import { ColorChoice } from '@/components/ui/ColorChoice'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PageIcon } from '@/components/ui/PageIcon'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ICON_COLORS } from '@/lib/techIcons'
 import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
-import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, newButton, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
+import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, newButton, normalizeResults, type ButtonResult, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
 
@@ -139,16 +140,28 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const [editing, setEditing] = useState(editable && buttons.length === 0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask>(null)
-  const [runningId, setRunningId] = useState<string | null>(null)
-  // Shell and folder of the last run in this session (shown next to its result).
-  const [lastRun, setLastRun] = useState<{ shell: ReturnType<typeof effectiveShell>; cwd: string } | null>(null)
+  // The output tab shown (a button id); runs of several buttons can go on at the same time.
+  const [activeTab, setActiveTab] = useState<string | null>(null)
   const [iconOpen, setIconOpen] = useState(false)
   const iconRef = useRef<HTMLButtonElement>(null)
   const latest = useRef({ updateAttributes })
   latest.current.updateAttributes = updateAttributes
-  const run = useCommandRun((r) => {
-    setRunningId(null)
-    latest.current.updateAttributes(r)
+  /** The board as stored right now (results of runs that end close together must not overwrite each other). */
+  const liveAttrs = () => {
+    const pos = typeof getPos === 'function' ? getPos() : undefined
+    const live = typeof pos === 'number' ? editor.state.doc.nodeAt(pos) : null
+    return live?.type.name === 'controlBoard' ? { pos: pos as number, attrs: live.attrs } : null
+  }
+  /** Saves run results with the page, outside Undo (undoing an edit shouldn't bring old output back). */
+  const saveRunAttrs = (patchAttrs: (attrs: Record<string, unknown>) => Record<string, unknown>) => {
+    const live = liveAttrs()
+    if (!live || editor.isDestroyed) return
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(live.pos, undefined, { ...live.attrs, ...patchAttrs(live.attrs) }).setMeta('addToHistory', false))
+  }
+  const runWith = useRef(new Map<string, { shell: string; cwd: string }>())
+  const runs = useCommandRuns((key, r) => {
+    const where = runWith.current.get(key)
+    saveRunAttrs((attrs) => ({ results: { ...((attrs.results as object) ?? {}), [key]: { ...r, ...where } }, output: '', lastButton: '' }))
   })
 
   const sel = buttons.find((b) => b.id === selectedId) ?? null
@@ -193,19 +206,21 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const shellOf = (b: BoardButton) => effectiveShell(b.shell ?? a.shell, platform)
 
   const execute = (b: BoardButton) => {
+    setActiveTab(b.id)
     if (!b.command.trim()) return
-    setLastRun({ shell: shellOf(b), cwd: b.cwd || a.cwd })
-    setRunningId(b.id)
-    updateAttributes({ lastButton: b.label || 'Button' })
-    void run.start({ command: b.command, shell: shellOf(b), cwd: b.cwd || a.cwd }).then((started) => !started && setRunningId(null))
+    runWith.current.set(b.id, { shell: shellOf(b), cwd: b.cwd || a.cwd })
+    void runs.start(b.id, { command: b.command, shell: shellOf(b), cwd: b.cwd || a.cwd })
   }
   const press = (b: BoardButton) => {
-    if (run.running) return
+    // Already running: show its output (it isn't started twice).
+    if (runs.runs[b.id]?.running) return setActiveTab(b.id)
     if (!b.command.trim()) {
-      if (editable) {
-        setEditing(true)
-        setSelectedId(b.id)
-      }
+      setActiveTab(b.id)
+      runs.say(
+        b.id,
+        `No command set for “${b.label || 'this button'}”.${editable ? ' Click Edit board, select the button and type the command it should run.' : ''}`,
+        { kind: 'error', text: 'No command' },
+      )
       return
     }
     if (!a.trusted) return setAsk({ kind: 'untrusted', button: b })
@@ -230,7 +245,21 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
     setButtons(next)
   }
 
-  const status = run.status ?? statusFromExitCode(a.exitCode)
+  // Output tabs: buttons that are running or have a result (in board order).
+  const results = normalizeResults(node.attrs.results, new Set(buttons.map((b) => b.id)))
+  const tabs = buttons.filter((b) => runs.runs[b.id] || results[b.id])
+  const legacy = !tabs.length && a.output ? { label: a.lastButton || 'Last run' } : null
+  const newest = [...tabs].sort((x, y) => (runs.runs[y.id]?.running ? 1 : 0) - (runs.runs[x.id]?.running ? 1 : 0) || (results[y.id]?.ranAt ?? 0) - (results[x.id]?.ranAt ?? 0))[0]
+  const shown = tabs.find((t) => t.id === activeTab) ?? newest ?? null
+  const live: LiveRun | undefined = shown ? runs.runs[shown.id] : undefined
+  const res: ButtonResult | undefined = shown ? results[shown.id] : undefined
+  const clearTab = (id: string) => {
+    runs.clear(id)
+    saveRunAttrs((attrs) => {
+      const { [id]: _gone, ...rest } = (attrs.results as Record<string, unknown>) ?? {}
+      return { results: rest }
+    })
+  }
   const field = 'rounded-md border border-black/10 bg-white px-2 py-1 text-[13px] outline-none focus:border-blue-400 dark:border-white/15 dark:bg-[#2a2a2a]'
 
   return (
@@ -332,8 +361,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
               button={b}
               style={styleOf(b)}
               view={viewOf(b)}
-              running={runningId === b.id && run.running}
-              waiting={!editing && run.running && runningId !== b.id}
+              running={!!runs.runs[b.id]?.running}
               selected={editing && selectedId === b.id}
               title={editing ? 'Edit this button' : b.label}
               onPress={() => (editing ? setSelectedId(b.id === selectedId ? null : b.id) : press(b))}
@@ -474,7 +502,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
           </label>
 
           <div className="col-span-2 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2 text-xs dark:border-white/10">
-            <button type="button" disabled={!sel.command.trim() || run.running} onClick={() => execute(sel)} className="flex items-center gap-1 rounded-md bg-[#2f9e5b] px-2 py-1 font-medium text-white hover:bg-[#278a4e] disabled:opacity-40">
+            <button type="button" disabled={!sel.command.trim() || !!runs.runs[sel.id]?.running} onClick={() => execute(sel)} className="flex items-center gap-1 rounded-md bg-[#2f9e5b] px-2 py-1 font-medium text-white hover:bg-[#278a4e] disabled:opacity-40">
               <Play size={11} fill="currentColor" /> Test run
             </button>
             <button type="button" aria-label="Move left" onClick={() => move(sel.id, -1)} className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">
@@ -514,86 +542,107 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
       )}
       {editing && !sel && buttons.length > 0 && <div className="px-4 pb-3 text-xs opacity-50">Click a button to change its label, look, type and command.</div>}
 
-      {/* Ask before running */}
+      {/* Ask before running: a pop-up in the middle of the window (seen wherever the page is scrolled). */}
       {ask && (
-        <div
-          contentEditable={false}
-          role="alertdialog"
-          aria-label={ask.kind === 'untrusted' ? 'Run commands from this board?' : `Run ${ask.button.label}?`}
-          className={cn('mx-3 mb-3 rounded-lg border p-3 text-xs', ask.kind === 'untrusted' ? 'border-amber-500/40 bg-amber-50 text-[#5c4300] dark:bg-amber-500/10 dark:text-amber-200' : 'border-black/10 bg-white dark:border-white/10 dark:bg-[#262626]')}
+        <ConfirmDialog
+          title={ask.kind === 'untrusted' ? 'Run commands from this board?' : `Run “${ask.button.label || 'Button'}”?`}
+          icon={ask.kind === 'untrusted' ? <ShieldAlert size={16} className="text-[#d9730d]" /> : undefined}
+          confirmLabel={ask.kind === 'untrusted' ? 'Trust and run' : 'Run'}
+          tone={ask.kind === 'untrusted' ? 'warning' : 'danger'}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => {
+            const b = ask.button
+            setAsk(null)
+            if (ask.kind === 'untrusted') updateAttributes({ trusted: true })
+            execute(b)
+          }}
         >
-          <div className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
-            {ask.kind === 'untrusted' ? (
-              <>
-                <ShieldAlert size={14} /> This board came from an imported or pasted page
-              </>
-            ) : (
-              <>Run &ldquo;{ask.button.label}&rdquo;?</>
-            )}
-          </div>
-          {ask.kind === 'untrusted' && <div className="mb-1 opacity-80">Its commands run on this computer with your permissions. Check this one and run it only if you trust it:</div>}
+          {ask.kind === 'untrusted' && <p className="mb-2 text-[13px] opacity-80">This board came from an imported or pasted page. Its commands run on this computer with your permissions: run this one only if you trust it.</p>}
           <pre className="cb-ask-command">{ask.button.command}</pre>
-          <div className="mt-2 flex gap-1.5">
-            <button
-              type="button"
-              className={cn('rounded px-2.5 py-1 font-medium text-white', ask.kind === 'untrusted' ? 'bg-[#d9730d] hover:bg-[#bf650b]' : 'bg-[#e03e3e] hover:bg-[#c93535]')}
-              onClick={() => {
-                const b = ask.button
-                setAsk(null)
-                if (ask.kind === 'untrusted') updateAttributes({ trusted: true })
-                execute(b)
-              }}
-            >
-              {ask.kind === 'untrusted' ? 'Trust and run' : 'Run'}
-            </button>
-            <button type="button" className="flex items-center gap-1 rounded px-2 py-1 hover:bg-black/5 dark:hover:bg-white/10" onClick={() => setAsk(null)}>
-              <X size={12} /> Cancel
-            </button>
-          </div>
-        </div>
+        </ConfirmDialog>
       )}
 
-      <RunOutput
-        chunks={run.chunks}
-        saved={a.output}
-        status={status}
-        running={run.running}
-        durationMs={a.durationMs}
-        ranAt={a.ranAt}
-        exitCode={run.status?.kind === 'error' ? null : a.exitCode}
-        ranWith={lastRun ? `${SHELLS[lastRun.shell].label} · ${lastRun.cwd || 'home folder'}` : undefined}
-        maxHeight={280}
-        heading={
-          (a.lastButton || run.running) && (
-            <span className="min-w-0 truncate font-medium">▶ {run.running ? (buttons.find((b) => b.id === runningId)?.label ?? a.lastButton) : a.lastButton}</span>
-          )
-        }
-        actions={
-          <>
-            <span className="flex-1" />
-            {run.running ? (
-              <button type="button" onClick={run.stop} className="flex items-center gap-1 rounded-md bg-[#e03e3e] px-2 py-0.5 font-medium text-white hover:bg-[#c93535]">
-                <Square size={10} fill="currentColor" /> Stop
+      {/* One output tab per button that ran (several can run at once). */}
+      {tabs.length > 0 && (
+        <div contentEditable={false} role="tablist" aria-label="Outputs" className="cb-tabs flex overflow-x-auto">
+          {tabs.map((t) => {
+            const lr = runs.runs[t.id]
+            const st = lr?.status ?? statusFromExitCode(results[t.id]?.exitCode)
+            const tone = lr?.running ? 'running' : st?.kind ?? 'none'
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={shown?.id === t.id}
+                data-tone={tone}
+                onClick={() => setActiveTab(t.id)}
+                className={cn('flex shrink-0 items-center gap-1.5 text-[11.5px]', shown?.id === t.id ? 'font-medium' : 'opacity-75 hover:opacity-100')}
+              >
+                <span className={cn('h-2 w-2 rounded-full', tone === 'running' ? 'animate-pulse bg-[#2f9e5b]' : tone === 'ok' ? 'bg-[#2f9e5b]' : tone === 'stopped' || tone === 'none' ? 'bg-black/25 dark:bg-white/30' : 'bg-[#e03e3e]')} />
+                <span className="max-w-[160px] truncate">{t.label || 'Button'}</span>
               </button>
-            ) : (
-              editable &&
-              (a.output || run.chunks) && (
-                <button
-                  type="button"
-                  aria-label="Clear output"
-                  onClick={() => {
-                    run.clear()
-                    updateAttributes({ output: '', exitCode: null, ranAt: null, durationMs: null, lastButton: '' })
-                  }}
-                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
-                >
-                  <Eraser size={11} /> Clear
+            )
+          })}
+        </div>
+      )}
+      {shown ? (
+        <RunOutput
+          chunks={live?.chunks ?? null}
+          saved={res?.output ?? ''}
+          status={live?.status ?? statusFromExitCode(res?.exitCode)}
+          running={!!live?.running}
+          durationMs={live?.running ? null : (res?.durationMs ?? null)}
+          ranAt={live?.running ? null : (res?.ranAt ?? null)}
+          exitCode={live?.note || live?.status?.kind === 'error' ? null : res?.exitCode}
+          note={live?.note}
+          ranWith={res ? `${SHELLS[effectiveShell(res.shell, platform)].label} · ${res.cwd || 'home folder'}` : undefined}
+          maxHeight={280}
+          actions={
+            <>
+              {live?.running ? (
+                <button type="button" onClick={() => runs.stop(shown.id)} className="flex items-center gap-1 rounded-md bg-[#e03e3e] px-2 py-0.5 font-medium text-white hover:bg-[#c93535]">
+                  <Square size={10} fill="currentColor" /> Stop
                 </button>
-              )
-            )}
-          </>
-        }
-      />
+              ) : (
+                editable && (
+                  <button
+                    type="button"
+                    aria-label="Clear output"
+                    onClick={() => clearTab(shown.id)}
+                    className="flex items-center gap-1 rounded-md px-1.5 py-0.5 opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
+                  >
+                    <Eraser size={11} /> Clear
+                  </button>
+                )
+              )}
+            </>
+          }
+        />
+      ) : (
+        legacy && (
+          <RunOutput
+            chunks={null}
+            saved={a.output}
+            status={statusFromExitCode(a.exitCode)}
+            running={false}
+            durationMs={a.durationMs}
+            ranAt={a.ranAt}
+            exitCode={a.exitCode}
+            heading={<span className="min-w-0 truncate font-medium">▶ {legacy.label}</span>}
+            maxHeight={280}
+            actions={
+              <>
+                  {editable && (
+                  <button type="button" aria-label="Clear output" onClick={() => saveRunAttrs(() => ({ output: '', exitCode: null, ranAt: null, durationMs: null, lastButton: '' }))} className="flex items-center gap-1 rounded-md px-1.5 py-0.5 opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
+                    <Eraser size={11} /> Clear
+                  </button>
+                )}
+              </>
+            }
+          />
+        )
+      )}
     </NodeViewWrapper>
   )
 }

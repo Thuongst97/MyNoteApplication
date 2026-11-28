@@ -1457,7 +1457,7 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-editing .cb-btn.cb-selected { outline: 2px solid #2383e2; }
 .cb-add { flex: 0 1 150px; min-width: 130px; height: 74px; border-radius: 14px; border: 2px dashed rgba(127, 127, 127, 0.4); display: flex; align-items: center; justify-content: center; gap: 6px; color: inherit; opacity: 0.6; font-size: 13px; font-weight: 500; background: none; }
 .cb-add:hover { opacity: 1; background: rgba(127, 127, 127, 0.06); }
-.notion-editor .control-board pre.cb-ask-command { margin: 4px 0 0; padding: 6px 10px; border-radius: 6px; font-size: 12px; background: rgba(127, 127, 127, 0.1); white-space: pre-wrap; }
+pre.cb-ask-command { margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #17181c; color: #e6e6e6; white-space: pre-wrap; max-height: 220px; overflow: auto; }
 
 /* Text boxes inside blocks keep a visible cursor and selection, even while the block itself is
    selected (the editor hides its own cursor then, and that would hide theirs too). */
@@ -1511,3 +1511,65 @@ body.block-dragging .prosemirror-dropcursor-inline {
 /* An image from a web address that wasn't loaded (offline privacy): show why instead of a broken icon. */
 img.img-web-blocked { min-width: 220px; min-height: 48px; padding: 10px 12px; border: 1px dashed rgba(127, 127, 127, 0.5); border-radius: 8px; font-size: 12px; color: rgba(127, 127, 127, 0.95); background: rgba(127, 127, 127, 0.06); }
 .cb-card.cb-confirm .cb-keys { padding-right: 24px; }
+
+/* ---------- Command output panel (terminal blocks, control boards) ---------- */
+.term-panel {
+  margin: 0 12px 12px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #17181c;
+  color: #e6e6e6;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.dark .term-panel { border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.term-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px 6px 10px;
+  font-size: 11.5px;
+  background: linear-gradient(180deg, #2a2c33, #23252b);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #c9ccd4;
+}
+.term-head button { color: #c9ccd4; opacity: 0.85; }
+.term-head button:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+.term-act { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; }
+.term-pill { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 2px 9px; border-radius: 999px; font-weight: 600; font-size: 11px; }
+.term-pill-running { background: rgba(46, 160, 67, 0.18); color: #7ee787; }
+.term-pill-ok { background: rgba(46, 160, 67, 0.18); color: #7ee787; }
+.term-pill-fail, .term-pill-error { background: rgba(248, 81, 73, 0.18); color: #ff8b84; }
+.term-pill-stopped { background: rgba(255, 255, 255, 0.1); color: #c9ccd4; }
+.term-pulse { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 6px #3fb950; animation: cb-blink 1s ease-in-out infinite; }
+/* The output itself: always dark, like a terminal (dark colour palette in both themes). */
+.notion-editor .term-panel pre.term-body,
+.term-panel pre.term-body {
+  margin: 0;
+  padding: 10px 14px 12px;
+  min-height: 44px;
+  border-radius: 0;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.term-panel .term-output {
+  --ansi-black: #6e7681; --ansi-red: #ff7b72; --ansi-green: #7ee787; --ansi-yellow: #e3b341; --ansi-blue: #79c0ff; --ansi-magenta: #d2a8ff; --ansi-cyan: #76e3ea; --ansi-white: #c9d1d9;
+  --ansi-bright-black: #8b949e; --ansi-bright-red: #ffa198; --ansi-bright-green: #56d364; --ansi-bright-yellow: #f2cc60; --ansi-bright-blue: #a5d6ff; --ansi-bright-magenta: #e2c5ff; --ansi-bright-cyan: #b3f0ff; --ansi-bright-white: #f0f6fc;
+}
+.term-note { padding: 10px 14px 12px; font-size: 12px; line-height: 1.5; color: #f0b072; }
+.term-note-quiet { color: #8b949e; }
+/* Output tabs of a control board: pills above the panel. */
+.cb-tabs { border: 0 !important; padding: 4px 12px 8px !important; gap: 6px !important; }
+.cb-tabs [role='tab'] { border-radius: 999px !important; border: 1px solid rgba(0, 0, 0, 0.1); background: rgba(255, 255, 255, 0.6); padding: 3px 10px !important; }
+.dark .cb-tabs [role='tab'] { border-color: rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); }
+.cb-tabs [role='tab'][aria-selected='true'] { background: #23252b !important; color: #fff; border-color: #23252b; opacity: 1 !important; }
+.dark .cb-tabs [role='tab'][aria-selected='true'] { background: #3a3d46 !important; border-color: #3a3d46; }
+.dark .notion-editor .term-panel pre.term-body,
+.notion-editor .control-board.cb-tinted .term-panel pre.term-body { background: transparent; color: #e6e6e6; }

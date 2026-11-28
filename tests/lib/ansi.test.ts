@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanAnsi, lineTone, parseAnsi, plainText } from '@/lib/ansi'
+import { afterClear, cleanAnsi, lineTone, parseAnsi, plainText } from '@/lib/ansi'
 import { silentRunNote } from '@/components/Editor/terminal/useCommandRun'
 
 const ESC = '\u001b'
@@ -51,6 +51,13 @@ describe('command output colours', () => {
     expect(lineTone('11-28 13:01:03.001  2345  2345 W System: resource leak')).toBe('warn')
     expect(lineTone('11-28 13:01:02.123  1234  1250 I ActivityManager: Start proc')).toBe('info')
     expect(lineTone('D/Netd( 1234): setNetworkForUser')).toBe('muted')
+  })
+
+  it('clear screen (clear, Clear-Host, cls, reset) keeps only what comes after it', () => {
+    expect(afterClear(`old\n${ESC}[H${ESC}[2J${ESC}[3Jnew`)).toBe('new')
+    expect(afterClear('old\fnew')).toBe('new')
+    expect(afterClear(`a${ESC}cb${ESC}[2Jc`)).toBe('c')
+    expect(afterClear('no clearing here')).toBeNull()
   })
 
   it('explains runs that print nothing', () => {

@@ -3,7 +3,7 @@ import { Check, Copy } from 'lucide-react'
 import { api } from '@/lib/api'
 import { cn, newId } from '@/lib/utils'
 import { MAX_LIVE_OUTPUT, MAX_SAVED_OUTPUT, formatDuration, keepTail, type ShellId, type TerminalExit, type TerminalStream } from '@/lib/terminal'
-import { parseAnsi, plainText, type AnsiStyle } from '@/lib/ansi'
+import { afterClear, parseAnsi, plainText, type AnsiStyle } from '@/lib/ansi'
 
 export type Chunk = { stream: TerminalStream; text: string }
 export type RunStatus = { kind: 'ok' | 'fail' | 'stopped' | 'error'; text: string }
@@ -50,86 +50,135 @@ export function statusFromExitCode(code: number | null | undefined): RunStatus |
   return { kind: 'fail', text: `Exit code ${code}` }
 }
 
+/** Live state of one run (or of the last run, until cleared). */
+export interface LiveRun {
+  runId: string | null
+  /** Output so far; null until the first output arrives (the previous output stays shown). */
+  chunks: Chunk[] | null
+  status: RunStatus | null
+  running: boolean
+  /** A message instead of output (e.g. "no command set"). */
+  note?: string
+}
+
 /**
- * Runs one command at a time on this computer and follows its output: live chunks while it runs
- * (bounded), then `onFinish` with the output to keep, the exit code and the timing.
+ * Runs commands on this computer, several at once (one per key, e.g. per board button), and
+ * follows each one's output: live chunks while it runs (bounded), then `onFinish` with the output
+ * to keep, the exit code and the timing. A "clear screen" in the output (cls, clear, Clear-Host)
+ * clears what was shown before it, like a terminal.
  */
-export function useCommandRun(onFinish: (r: RunResult) => void) {
-  const [runId, setRunId] = useState<string | null>(null)
-  const [chunks, setChunks] = useState<Chunk[] | null>(null)
-  const [status, setStatus] = useState<RunStatus | null>(null)
-  const stopRef = useRef<(() => void) | null>(null)
+export function useCommandRuns(onFinish: (key: string, r: RunResult) => void) {
+  const [runs, setRuns] = useState<Record<string, LiveRun>>({})
+  const stops = useRef(new Map<string, () => void>())
+  const ids = useRef(new Map<string, string>())
   const finish = useRef(onFinish)
   finish.current = onFinish
-  // Leaving the page stops listening (the block keeps its last saved output).
-  useEffect(() => () => stopRef.current?.(), [])
+  // Leaving the page stops listening (the commands' last saved output stays).
+  useEffect(() => () => stops.current.forEach((stop) => stop()), [])
 
-  /** Starts the command; false when it couldn't start (the reason is in `status`). */
-  const start = async ({ command, shell, cwd }: { command: string; shell: ShellId; cwd: string }): Promise<boolean> => {
-    if (runId || !command.trim()) return false
+  const empty: LiveRun = { runId: null, chunks: null, status: null, running: false }
+  const patch = (key: string, p: Partial<LiveRun>) => setRuns((r) => ({ ...r, [key]: { ...empty, ...r[key], ...p } }))
+
+  /** Starts a command under `key`; false when it couldn't start (the reason is in its status). */
+  const start = async (key: string, { command, shell, cwd }: { command: string; shell: ShellId; cwd: string }): Promise<boolean> => {
+    if (ids.current.has(key) || !command.trim()) return false
     const id = newId()
+    ids.current.set(key, id)
     const started = Date.now()
-    const all: Chunk[] = []
+    let all: Chunk[] = []
     let size = 0
     let frame = 0
+    let got = false
     const flush = () => {
       frame = 0
-      setChunks([...all])
+      patch(key, { chunks: [...all] })
     }
-    setChunks([])
-    setStatus(null)
-    setRunId(id)
-    stopRef.current = listen(id, {
-      data: (stream, raw) => {
-        // Colour codes are kept (drawn as colours); other terminal codes go when drawn.
-        const text = raw
-        const last = all[all.length - 1]
-        if (last?.stream === stream) last.text += text
-        else all.push({ stream, text })
-        size += text.length
-        // Keep the live view bounded: drop the oldest output.
-        while (size > MAX_LIVE_OUTPUT && all.length) {
-          const extra = size - MAX_LIVE_OUTPUT
-          if (all[0].text.length <= extra) size -= all.shift()!.text.length
-          else {
-            all[0].text = all[0].text.slice(extra)
-            size -= extra
+    // A new run starts with an empty output (only its own result is shown).
+    patch(key, { runId: id, status: null, running: true, note: undefined, chunks: [] })
+    stops.current.set(
+      key,
+      listen(id, {
+        data: (stream, raw) => {
+          got = true
+          let text = raw
+          // Clear screen: forget what came before.
+          const cleared = afterClear(text)
+          if (cleared !== null) {
+            all = []
+            size = 0
+            text = cleared
           }
-        }
-        frame ||= requestAnimationFrame(flush)
-      },
-      exit: (x) => {
-        if (frame) cancelAnimationFrame(frame)
-        flush()
-        const text = all.map((c) => c.text).join('')
-        setRunId(null)
-        stopRef.current = null
-        setStatus(x.error ? { kind: 'error', text: x.error } : x.signal ? { kind: 'stopped', text: 'Stopped' } : (statusFromExitCode(x.code) ?? { kind: 'fail', text: 'Ended' }))
-        finish.current({ output: keepTail(x.error ? `${text}${x.error}\n` : text, MAX_SAVED_OUTPUT), exitCode: x.error ? -1 : x.code, ranAt: started, durationMs: Date.now() - started })
-      },
-    })
+          if (text) {
+            const last = all[all.length - 1]
+            if (last?.stream === stream) last.text += text
+            else all.push({ stream, text })
+            size += text.length
+          }
+          // Keep the live view bounded: drop the oldest output.
+          while (size > MAX_LIVE_OUTPUT && all.length) {
+            const extra = size - MAX_LIVE_OUTPUT
+            if (all[0].text.length <= extra) size -= all.shift()!.text.length
+            else {
+              all[0].text = all[0].text.slice(extra)
+              size -= extra
+            }
+          }
+          frame ||= requestAnimationFrame(flush)
+        },
+        exit: (x) => {
+          if (frame) cancelAnimationFrame(frame)
+          const text = all.map((c) => c.text).join('')
+          ids.current.delete(key)
+          stops.current.delete(key)
+          patch(key, {
+            runId: null,
+            running: false,
+            chunks: got || x.error ? [...all] : [],
+            status: x.error ? { kind: 'error', text: x.error } : x.signal ? { kind: 'stopped', text: 'Stopped' } : (statusFromExitCode(x.code) ?? { kind: 'fail', text: 'Ended' }),
+          })
+          finish.current(key, { output: keepTail(x.error ? `${text}${x.error}\n` : text, MAX_SAVED_OUTPUT), exitCode: x.error ? -1 : x.code, ranAt: started, durationMs: Date.now() - started })
+        },
+      }),
+    )
     const res = await api.terminal.run({ runId: id, command, shell, cwd })
     if ('error' in res) {
-      stopRef.current?.()
-      stopRef.current = null
-      setRunId(null)
-      setChunks(null)
-      setStatus({ kind: 'error', text: res.error })
+      stops.current.get(key)?.()
+      stops.current.delete(key)
+      ids.current.delete(key)
+      patch(key, { runId: null, running: false, chunks: null, status: { kind: 'error', text: res.error } })
       return false
     }
     return true
   }
 
   return {
-    running: runId !== null,
-    chunks,
-    status,
+    runs,
     start,
-    stop: () => runId && void api.terminal.kill(runId),
-    clear: () => {
-      setChunks(null)
-      setStatus(null)
+    stop: (key: string) => {
+      const id = ids.current.get(key)
+      if (id) void api.terminal.kill(id)
     },
+    clear: (key: string) =>
+      setRuns((r) => {
+        const { [key]: gone, ...rest } = r
+        return gone?.running ? r : rest
+      }),
+    /** Shows a message for a key instead of running anything (e.g. a button with no command). */
+    say: (key: string, note: string, status: RunStatus) => patch(key, { note, status, chunks: null, running: false, runId: null }),
+  }
+}
+
+/** One command at a time (terminal blocks): the same engine with a single key. */
+export function useCommandRun(onFinish: (r: RunResult) => void) {
+  const multi = useCommandRuns((_key, r) => onFinish(r))
+  const run = multi.runs.main
+  return {
+    running: !!run?.running,
+    chunks: run?.chunks ?? null,
+    status: run?.status ?? null,
+    start: (opts: { command: string; shell: ShellId; cwd: string }) => multi.start('main', opts),
+    stop: () => multi.stop('main'),
+    clear: () => multi.clear('main'),
   }
 }
 
@@ -145,6 +194,7 @@ export function RunOutput({
   actions,
   exitCode,
   ranWith,
+  note,
   maxHeight = 320,
 }: {
   chunks: Chunk[] | null
@@ -160,6 +210,8 @@ export function RunOutput({
   exitCode?: number | null
   /** Where the last run ran, e.g. "Bash · ~/projects" (shown on hover of the status). */
   ranWith?: string
+  /** A message shown instead of output. */
+  note?: string
   maxHeight?: number
 }) {
   const outRef = useRef<HTMLPreElement>(null)
@@ -170,7 +222,7 @@ export function RunOutput({
     if (el && running) el.scrollTop = el.scrollHeight
   }, [chunks, running])
   const [copied, setCopied] = useState(false)
-  if (!live && !saved && !status && !running) return null
+  if (!live && !saved && !status && !running && !note) return null
   const hasText = live ? chunks.length > 0 : !!saved
   const copy = async () => {
     const text = plainText(live ? chunks.map((c) => c.text).join('') : saved)
@@ -178,48 +230,45 @@ export function RunOutput({
     setCopied(true)
     setTimeout(() => setCopied(false), 1200)
   }
+  const pill = running
+    ? { cls: 'term-pill-running', text: 'Running…' }
+    : status
+      ? { cls: `term-pill-${status.kind}`, text: `${status.kind === 'ok' ? '✓' : status.kind === 'stopped' ? '■' : '✗'} ${status.text}` }
+      : null
+  const meta = [!running && durationMs !== null ? formatDuration(durationMs) : null, !running ? ranWith : null, !running && ranAt ? new Date(ranAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : null].filter(Boolean).join(' · ')
+  const silent = !note && !hasText && !running ? silentRunNote(exitCode) : null
   return (
-    <div contentEditable={false} className="border-t border-black/5 dark:border-white/10">
-      {hasText && (
-        <div className="group/out relative">
-          <pre ref={outRef} data-terminal-output="" style={{ maxHeight }} className="term-output selectable-text overflow-auto font-mono">
-            {live ? chunks.map((c, i) => <AnsiChunk key={i} text={c.text} stream={c.stream} />) : <AnsiChunk text={saved} stream="stdout" />}
-          </pre>
-          <button
-            type="button"
-            onClick={() => void copy()}
-            title="Copy output"
-            aria-label="Copy output"
-            className="absolute right-2 top-1.5 flex items-center gap-1 rounded-md border border-black/10 bg-white/90 px-1.5 py-0.5 text-[11px] opacity-0 shadow-sm transition-opacity hover:bg-white focus-visible:opacity-100 group-hover/out:opacity-100 dark:border-white/15 dark:bg-[#2a2a2a]/90"
-          >
-            {copied ? <Check size={11} /> : <Copy size={11} />} {copied ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-      )}
-      {!hasText && !running && silentRunNote(exitCode) && (
-        <div data-terminal-note="" className={cn('px-3 pt-2 text-[12px] leading-snug', exitCode === 0 ? 'opacity-60' : 'text-[#9a3412] dark:text-[#fdba74]')}>
-          {silentRunNote(exitCode)}
-        </div>
-      )}
-      <div className="flex min-w-0 items-center gap-2 px-3 py-1 text-[11px]">
-        {heading}
-        {running ? (
-          <span className="flex items-center gap-1.5 opacity-70">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[#2f9e5b]" /> Running…
+    // A small terminal window: a header (status, name, timing, actions) over dark output.
+    <div contentEditable={false} className="term-panel">
+      <div className="term-head">
+        {pill && (
+          <span className={cn('term-pill', pill.cls)}>
+            {running && <span className="term-pulse" />}
+            {pill.text}
           </span>
-        ) : (
-          status && (
-            <span className={cn('font-medium', status.kind === 'ok' ? 'text-[#2f9e5b]' : status.kind === 'stopped' ? 'opacity-60' : 'text-[#c4323a] dark:text-[#ff7b72]')}>
-              {status.kind === 'ok' ? '✓ ' : status.kind === 'stopped' ? '■ ' : '✗ '}
-              {status.text}
-            </span>
-          )
         )}
-        {!running && durationMs !== null && <span className="opacity-50">{formatDuration(durationMs)}</span>}
-        {!running && ranWith && <span className="truncate opacity-50">{ranWith}</span>}
-        {!running && ranAt ? <span className="opacity-50">{new Date(ranAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span> : null}
+        {heading}
+        <span className="min-w-0 flex-1 truncate text-right opacity-60" title={meta}>
+          {meta}
+        </span>
+        {hasText && (
+          <button type="button" onClick={() => void copy()} title="Copy output" aria-label="Copy output" className="term-act">
+            {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
+          </button>
+        )}
         {actions}
       </div>
+      {hasText ? (
+        <pre ref={outRef} data-terminal-output="" style={{ maxHeight }} className="term-output term-body selectable-text overflow-auto font-mono">
+          {live ? chunks.map((c, i) => <AnsiChunk key={i} text={c.text} stream={c.stream} />) : <AnsiChunk text={saved} stream="stdout" />}
+        </pre>
+      ) : note || silent ? (
+        <div data-terminal-note="" className={cn('term-note', exitCode === 0 && !note && 'term-note-quiet')}>
+          {note ?? silent}
+        </div>
+      ) : running ? (
+        <div className="term-note term-note-quiet">Waiting for output…</div>
+      ) : null}
     </div>
   )
 }

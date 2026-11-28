@@ -50,7 +50,19 @@ export const ControlBoardNode = Node.create({
       /** Shell and folder for buttons that don't choose their own (null: the system's usual shell). */
       shell: { default: null, parseHTML: (el) => (isShell(el.getAttribute('data-shell')) ? el.getAttribute('data-shell') : null), renderHTML: (a) => (a.shell ? { 'data-shell': a.shell } : {}) },
       cwd: { default: '', parseHTML: (el) => el.getAttribute('data-cwd') ?? '', renderHTML: (a) => (a.cwd ? { 'data-cwd': a.cwd } : {}) },
-      /** The last run: which button, its output (end of it), exit code and timing. */
+      /** Each button's last run (button id → output, exit code, timing). */
+      results: {
+        default: {},
+        parseHTML: (el) => {
+          try {
+            return JSON.parse(el.getAttribute('data-results') ?? '{}')
+          } catch {
+            return {}
+          }
+        },
+        renderHTML: (a) => (a.results && Object.keys(a.results).length ? { 'data-results': JSON.stringify(a.results) } : {}),
+      },
+      /** The last run of older versions (one shared output): shown until the next run. */
       lastButton: { default: '', parseHTML: (el) => el.getAttribute('data-last-button') ?? '', renderHTML: (a) => (a.lastButton ? { 'data-last-button': a.lastButton } : {}) },
       output: { default: '', parseHTML: (el) => (el.getAttribute('data-output') ?? '').slice(-MAX_SAVED_OUTPUT), renderHTML: (a) => (a.output ? { 'data-output': a.output } : {}) },
       exitCode: { default: null, parseHTML: (el) => num(el.getAttribute('data-exit-code')), renderHTML: (a) => (a.exitCode !== null ? { 'data-exit-code': String(a.exitCode) } : {}) },
@@ -74,7 +86,12 @@ export const ControlBoardNode = Node.create({
   renderText: ({ node }) => String(node.attrs.title ?? ''),
 
   addNodeView() {
-    const render = ReactNodeViewRenderer(withBlockBoundary(ControlBoardView))
+    const render = ReactNodeViewRenderer(withBlockBoundary(ControlBoardView), {
+      // Clicks, typing and pointer moves inside the board are the board's own: the editor doesn't
+      // turn them into a selection of the whole block (which flashed an outline and highlight on
+      // every button press). The block still moves with its ⋮⋮ handle.
+      stopEvent: ({ event }) => !event.type.startsWith('drag') && event.type !== 'drop',
+    })
     return (props) => {
       const view = render(props) as ReturnType<typeof render> & { ignoreMutation: (m: MutationRecord | { type: 'selection'; target: Node }) => boolean }
       const original = view.ignoreMutation.bind(view)

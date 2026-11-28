@@ -48,8 +48,9 @@ export function shellInvocation(shell: ShellId, command: string, platform: Termi
     case 'pwsh':
       return {
         file: shell === 'pwsh' ? 'pwsh' : 'powershell.exe',
-        // UTF-8 output, so accents and symbols come through; PowerShell 7 keeps its colours.
-        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; if ($PSStyle) { $PSStyle.OutputRendering = 'Ansi' }\n${command}`],
+        // UTF-8 output, so accents and symbols come through; PowerShell 7 keeps its colours; cls /
+        // Clear-Host clear the output like a terminal (there's no console window to clear).
+        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; if ($PSStyle) { $PSStyle.OutputRendering = 'Ansi' }; function global:Clear-Host { [Console]::Out.Write([string][char]27 + '[2J' + [char]27 + '[3J' + [char]27 + '[H') }\n${command}`],
       }
     case 'cmd':
       // Several lines run one after another; chcp switches output to UTF-8.

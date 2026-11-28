@@ -22,6 +22,8 @@ describe('terminal helpers', () => {
     expect(ps.file).toBe('powershell.exe')
     expect(ps.args).toContain('-NoProfile')
     expect(ps.args.at(-1)).toMatch(/OutputEncoding.*\nGet-ChildItem; "a b"$/s)
+    // cls / Clear-Host clear the output (there's no console window): they print a clear-screen code.
+    expect(ps.args.at(-1)).toMatch(/function global:Clear-Host \{ \[Console\]::Out\.Write\(.*'\[2J'/)
     expect(shellInvocation('bash', 'ls -la; echo "$HOME"', 'linux')).toEqual({ file: 'bash', args: ['-c', 'ls -la; echo "$HOME"'] })
     // A Mac app needs a login shell to see the user's PATH.
     expect(shellInvocation('zsh', 'brew list', 'darwin').args).toEqual(['-l', '-c', 'brew list'])

@@ -48,22 +48,74 @@ describe('control board data', () => {
 })
 
 describe('control board: use', () => {
-  it('a button runs its hidden command; the output shows under the board with the button name', async () => {
+  it('a button runs its hidden command; its output shows in its own tab and is kept with the page', async () => {
     const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
     render(<Harness attrs={{ buttons: [btn('a', 'List devices', { cwd: '/tmp', shell: 'sh' }), btn('b', 'Reboot')] }} />)
     expect(screen.queryByText('echo a')).toBeNull() // commands stay hidden
     press('List devices')
     await waitFor(() => expect(run).toHaveBeenCalledWith(expect.objectContaining({ command: 'echo a', shell: 'sh', cwd: '/tmp' })))
     const { runId } = run.mock.calls[0][0]
-    // One at a time: the other buttons wait.
-    expect(screen.getByRole('button', { name: 'Reboot' })).toBeDisabled()
+    // Other buttons don't wait (several commands can run at once).
+    expect(screen.getByRole('button', { name: 'Reboot' })).not.toBeDisabled()
     expect(document.querySelector('[data-board-button="a"]')!.className).toMatch(/cb-running/)
+    expect(screen.getByRole('tab', { name: 'List devices' })).toHaveAttribute('aria-selected', 'true')
     act(() => emitData(runId, 'stdout', 'emulator-5554 device\n'))
     act(() => emitExit({ runId, code: 0, signal: null }))
     await waitFor(() => expect(screen.getByText(/Done/)).toBeInTheDocument())
-    expect(screen.getByText('▶ List devices')).toBeInTheDocument()
-    expect(attrs()).toMatchObject({ output: 'emulator-5554 device\n', exitCode: 0, lastButton: 'List devices' })
-    expect(screen.getByRole('button', { name: 'Reboot' })).not.toBeDisabled()
+    expect(attrs().results.a).toMatchObject({ output: 'emulator-5554 device\n', exitCode: 0, shell: 'sh', cwd: '/tmp' })
+    // Results are saved outside Undo: undoing doesn't bring back or remove output.
+    act(() => void editor!.commands.undo())
+    expect(attrs().results.a).toBeDefined()
+  })
+
+  it('several buttons run at the same time, each with its own output tab', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    render(<Harness attrs={{ buttons: [btn('a', 'Send 100 commands'), btn('b', 'Quick check')] }} />)
+    press('Send 100 commands')
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+    press('Quick check')
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    const [ida, idb] = run.mock.calls.map((c) => c[0].runId)
+    expect(ida).not.toBe(idb)
+    act(() => emitData(ida, 'stdout', 'command 1 sent\n'))
+    act(() => emitData(idb, 'stdout', 'all good\n'))
+    act(() => emitExit({ runId: idb, code: 0, signal: null }))
+    // The tab shown is the last button pressed; the first is still running.
+    expect(await screen.findByText('all good')).toBeInTheDocument()
+    expect(document.querySelector('[data-board-button="a"]')!.className).toMatch(/cb-running/)
+    fireEvent.click(screen.getByRole('tab', { name: 'Send 100 commands' }))
+    expect(await screen.findByText('command 1 sent')).toBeInTheDocument()
+    expect(screen.queryByText('all good')).toBeNull()
+    // Pressing a running button again shows its output; it isn't started twice.
+    press('Send 100 commands')
+    expect(run).toHaveBeenCalledTimes(2)
+    act(() => emitExit({ runId: ida, code: 0, signal: null }))
+    await waitFor(() => expect(Object.keys(attrs().results).sort()).toEqual(['a', 'b']))
+  })
+
+  it('a new run of a button starts with an empty output; a clear screen in the output clears it', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    render(<Harness attrs={{ buttons: [btn('a', 'Build')], results: { a: { output: 'old output\n', exitCode: 0, ranAt: 1, durationMs: 5 } } }} />)
+    expect(screen.getByText('old output')).toBeInTheDocument()
+    press('Build')
+    await waitFor(() => expect(run).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText('old output')).toBeNull())
+    const { runId } = run.mock.calls[0][0]
+    act(() => emitData(runId, 'stdout', 'step 1\nstep 2\n\u001b[H\u001b[2J\u001b[3Jafter clear\n'))
+    act(() => emitData(runId, 'stdout', 'more\f'))
+    act(() => emitData(runId, 'stdout', 'final\n'))
+    act(() => emitExit({ runId, code: 0, signal: null }))
+    await waitFor(() => expect(document.querySelector('[data-terminal-output]')!.textContent).toBe('final\n'))
+    expect(attrs().results.a.output).toBe('final\n')
+  })
+
+  it('a button with no command says so (it doesn\'t open edit mode)', () => {
+    const run = vi.spyOn(api.terminal, 'run')
+    render(<Harness attrs={{ buttons: [btn('a', 'Button 7', { command: '' })] }} />)
+    press('Button 7')
+    expect(screen.getByText(/No command set for “Button 7”/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Board button style')).toBeNull()
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('"Run at folder" boxes say what an empty folder means', () => {
@@ -88,10 +140,16 @@ describe('control board: use', () => {
     const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
     render(<Harness attrs={{ buttons: [btn('r', 'Reboot', { confirm: true, command: 'adb reboot' })] }} />)
     press('Reboot')
-    const dialog = screen.getByRole('alertdialog', { name: 'Run Reboot?' })
+    // A pop-up in the middle of the window, with the command and Run focused.
+    const dialog = screen.getByRole('alertdialog', { name: 'Run “Reboot”?' })
+    expect(dialog.closest('[data-control-board]')).toBeNull()
     expect(within(dialog).getByText('adb reboot')).toBeInTheDocument()
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Run' }))
     expect(run).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole('button', { name: /Cancel/ }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    press('Reboot')
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /Cancel/ }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     press('Reboot')
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))

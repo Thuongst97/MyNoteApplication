@@ -45,6 +45,19 @@ export function cleanAnsi(text: string): string {
     .join('\n')
 }
 
+// eslint-disable-next-line no-control-regex
+const CLEAR_SCREEN = /\u001b\[[23]J|\u001bc|\f/g
+
+/**
+ * The text after the last "clear screen" in it (cls → form feed, clear / Clear-Host → ESC[2J or
+ * ESC[3J, a terminal reset → ESC c), or null when it doesn't clear the screen.
+ */
+export function afterClear(text: string): string | null {
+  let end = -1
+  for (const m of text.matchAll(CLEAR_SCREEN)) end = m.index! + m[0].length
+  return end < 0 ? null : text.slice(end)
+}
+
 /** Text without any terminal codes (copy, search, Markdown). */
 export function plainText(text: string): string {
   // eslint-disable-next-line no-control-regex

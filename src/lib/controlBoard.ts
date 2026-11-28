@@ -102,3 +102,34 @@ export function newButton(index: number): BoardButton {
 export function boardText(title: string, buttons: BoardButton[], output = ''): string {
   return [title, ...buttons.map((b) => `${b.label}\n${b.command}`), output].filter((s) => s.trim()).join('\n')
 }
+
+/** The last run of a button, kept with the board. */
+export interface ButtonResult {
+  output: string
+  exitCode: number | null
+  ranAt: number
+  durationMs: number
+  shell?: string
+  cwd?: string
+}
+const MAX_RESULT_OUTPUT = 20_000
+
+/** Results read from stored or pasted data: only buttons that exist, every value checked. */
+export function normalizeResults(raw: unknown, ids: Set<string>): Record<string, ButtonResult> {
+  const out: Record<string, ButtonResult> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ids.has(id) || !v || typeof v !== 'object') continue
+    const r = v as Record<string, unknown>
+    const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+    out[id] = {
+      output: typeof r.output === 'string' ? r.output.slice(-MAX_RESULT_OUTPUT) : '',
+      exitCode: num(r.exitCode),
+      ranAt: num(r.ranAt) ?? 0,
+      durationMs: num(r.durationMs) ?? 0,
+      ...(typeof r.shell === 'string' && { shell: r.shell.slice(0, 20) }),
+      ...(typeof r.cwd === 'string' && { cwd: r.cwd.slice(0, 1000) }),
+    }
+  }
+  return out
+}
