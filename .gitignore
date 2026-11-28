@@ -11,3 +11,4 @@ release
 !.vscode/extensions.json
 .idea
 coverage
+e2e-results

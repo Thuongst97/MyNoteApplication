@@ -2,7 +2,7 @@
   "name": "Premium-Note",
   "private": true,
   "version": "1.1.29",
-  "description": "Premium-Note \u2014 a block-based note-taking desktop app",
+  "description": "Premium-Note — a block-based note-taking desktop app",
   "author": "Thuong Nguyen",
   "main": "dist-electron/main.js",
   "type": "module",
@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
-    "check:memory": "node scripts/memory-check.cjs"
+    "check:memory": "node scripts/memory-check.cjs",
+    "test:e2e": "node e2e/release.e2e.cjs"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
