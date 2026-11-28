@@ -151,7 +151,7 @@ describe('control board: edit', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete button/ }))
     expect(attrs().buttons.map((b: { label: string }) => b.label)).toEqual(['B', 'A'])
     press('Done')
-    expect(screen.queryByLabelText('Board title')).toBeNull()
+    expect(screen.queryByLabelText('Board button style')).toBeNull()
   })
 })
 
@@ -247,6 +247,53 @@ describe('control board: button size', () => {
     const copy = makeEditor(e.getHTML()).getJSON().content![0].attrs!
     expect(copy.size).toBe(1.3)
     expect(copy.buttons[0].size).toBe(0.7)
+  })
+})
+
+describe('control board: name, background, output', () => {
+  it('the board can be renamed any time by typing in its name (no edit mode needed)', () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A')] }} />)
+    expect(screen.queryByLabelText('Board button style')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Board title'), { target: { value: 'Android tools' } })
+    expect(attrs().title).toBe('Android tools')
+  })
+
+  it('background colour for the whole board', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A')] }} />)
+    press('Edit board')
+    fireEvent.click(screen.getByRole('radio', { name: 'blue background' }))
+    expect(attrs().color).toBe('blue')
+    await waitFor(() => expect(document.querySelector('[data-control-board]')!.className).toMatch(/cb-tinted/))
+    fireEvent.click(screen.getByRole('radio', { name: 'No colour' }))
+    expect(attrs().color).toBe('')
+    expect(makeEditor({ type: 'doc', content: [{ type: 'controlBoard', attrs: { color: 'pink' } }] }).getHTML()).toContain('data-color="pink"')
+  })
+
+  it('"ask first" is a badge on the corner, not text over the label', () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'Reboot', { confirm: true })] }} />)
+    const tag = document.querySelector('[data-board-button="a"] .cb-tag')!
+    expect(tag.getAttribute('aria-label')).toBe('asks first')
+    expect(tag.textContent).toBe('')
+  })
+
+  it('a run that prints nothing explains its exit code; output can be copied without colour codes', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    const write = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
+    render(<Harness attrs={{ buttons: [btn('a', 'Check'), btn('b', 'Build')] }} />)
+    press('Check')
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+    act(() => emitExit({ runId: run.mock.calls[0][0].runId, code: 1, signal: null }))
+    expect(await screen.findByText(/printed nothing and ended with exit code 1/)).toBeInTheDocument()
+    press('Build')
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    const id = run.mock.calls[1][0].runId
+    act(() => emitData(id, 'stdout', '\u001b[32m✓ built\u001b[0m\n'))
+    act(() => emitExit({ runId: id, code: 0, signal: null }))
+    await waitFor(() => expect(screen.queryByText(/printed nothing/)).toBeNull())
+    expect(screen.getByText('✓ built').getAttribute('style')).toContain('--ansi-green')
+    fireEvent.click(screen.getByRole('button', { name: 'Copy output' }))
+    await waitFor(() => expect(write).toHaveBeenCalledWith('✓ built\n'))
   })
 })
 

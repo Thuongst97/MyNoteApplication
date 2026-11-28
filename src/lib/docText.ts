@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import { boardText, normalizeButtons } from './controlBoard'
+import { plainText } from './ansi'
 import { drawingText } from '@/components/Editor/drawing/drawingModel'
 import { mindMapText } from '@/components/Editor/mindmap/mindmapModel'
 import { htmlToText } from './html'
@@ -16,8 +17,8 @@ export function docToText(node: JSONContent | null | undefined): string {
       .join('\n')
   if (node.type === 'mention') return String(node.attrs?.label ?? '')
   if (node.type === 'mermaid') return String(node.attrs?.code ?? '')
-  if (node.type === 'controlBoard') return boardText(String(node.attrs?.title ?? ''), normalizeButtons(node.attrs?.buttons), String(node.attrs?.output ?? ''))
-  if (node.type === 'terminalBlock') return `${String(node.attrs?.command ?? '')}\n${String(node.attrs?.output ?? '')}`.trim()
+  if (node.type === 'controlBoard') return boardText(String(node.attrs?.title ?? ''), normalizeButtons(node.attrs?.buttons), plainText(String(node.attrs?.output ?? '')))
+  if (node.type === 'terminalBlock') return `${String(node.attrs?.command ?? '')}\n${plainText(String(node.attrs?.output ?? ''))}`.trim()
   if (node.type === 'markdown') return String(node.attrs?.source ?? '')
   if (node.type === 'equation' || node.type === 'plantuml') return String(node.attrs?.source ?? '')
   if (node.type === 'htmlBlock') return htmlToText(String(node.attrs?.source ?? ''))

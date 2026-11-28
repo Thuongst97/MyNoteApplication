@@ -57,7 +57,8 @@ export class TerminalRunner {
     try {
       child = this.spawnFn(file, args, {
         cwd,
-        env: { ...process.env, NO_COLOR: '1', TERM: 'dumb', FORCE_COLOR: '0' },
+        // Ask programs for colours (drawn in the output), and never for a pager that would wait.
+        env: { ...process.env, NO_COLOR: undefined, FORCE_COLOR: '1', CLICOLOR_FORCE: '1', TERM: 'xterm-256color', PAGER: 'cat', GIT_PAGER: 'cat' },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
         windowsVerbatimArguments: !!verbatim,

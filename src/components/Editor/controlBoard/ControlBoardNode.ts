@@ -41,6 +41,8 @@ export const ControlBoardNode = Node.create({
       buttons: { default: [], parseHTML: (el) => parseButtons(el), renderHTML: (a) => ({ 'data-buttons': JSON.stringify(a.buttons ?? []) }) },
       /** Style of buttons that don't choose their own. */
       style: { default: 'raised', parseHTML: (el) => (isButtonStyle(el.getAttribute('data-style')) ? el.getAttribute('data-style') : 'raised'), renderHTML: (a) => ({ 'data-style': a.style }) },
+      /** Background colour of the board ('' = none; one of the button colours). */
+      color: { default: '', parseHTML: (el) => (/^[a-z]{3,10}$/.test(el.getAttribute('data-color') ?? '') ? el.getAttribute('data-color') : ''), renderHTML: (a) => (a.color ? { 'data-color': a.color } : {}) },
       /** Look (3D top view or flat) of buttons that don't choose their own. */
       view: { default: 'top', parseHTML: (el) => readView(el.getAttribute('data-view')) ?? 'top', renderHTML: (a) => ({ 'data-view': a.view }) },
       /** Size of buttons that don't choose their own (1 = normal). */

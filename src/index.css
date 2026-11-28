@@ -1327,9 +1327,11 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-btn:disabled { cursor: default; filter: grayscale(0.85) opacity(0.5); }
 .cb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .cb-icon, .cb-cap { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.cb-led { position: absolute; top: 7px; right: 8px; z-index: 2; width: 8px; height: 8px; border-radius: 50%; background: #b6ffcf; box-shadow: 0 0 6px 2px #5dff9a; animation: cb-blink 1s ease-in-out infinite; }
+.cb-btn > .cb-led { position: absolute; top: 7px; right: 8px; z-index: 2; width: 8px; height: 8px; border-radius: 50%; background: #b6ffcf; box-shadow: 0 0 6px 2px #5dff9a; animation: cb-blink 1s ease-in-out infinite; }
 @keyframes cb-blink { 50% { opacity: 0.35; } }
-.cb-tag { position: absolute; top: 5px; right: 7px; z-index: 2; font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.22); color: #fff; }
+.cb-btn > .cb-tag { position: absolute; top: -7px; right: -7px; z-index: 3; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #d9730d; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.dark .cb-btn > .cb-tag { border-color: #1f1f1f; }
+.cb-btn.cb-round > .cb-tag { top: -2px; right: 10px; }
 
 /* A key seen from above (rim + top face). --rim-a/--rim-b: rim; --top-a/--top-b: top face. */
 .cb-k {
@@ -1389,7 +1391,6 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-keycap { width: 100%; height: 78px; padding: 0; color: #2f3140; font-weight: 600; font-size: 13.5px; }
 .dark .cb-keycap { color: #ececf3; }
 .cb-keycap .cb-icon svg { color: var(--c); }
-.cb-keycap .cb-tag { background: var(--c); }
 
 /* Pill */
 .cb-pill { --r: 20px; height: 40px; min-width: 96px; max-width: 240px; padding: 0; color: #fff; font-weight: 600; font-size: 13px; }
@@ -1427,7 +1428,6 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-caption { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .cb-caption .cb-icon svg { color: color-mix(in srgb, var(--c) 70%, #000); }
 .dark .cb-caption .cb-icon svg { color: #fff; }
-.cb-card .cb-tag { background: color-mix(in srgb, var(--c) 80%, #000); }
 .cb-card.cb-running { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 55%, transparent); }
 .cb-k.cb-running, .cb-round.cb-running .cb-cap { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 45%, transparent), 0 3px 6px rgba(0, 0, 0, 0.18); }
 
@@ -1455,3 +1455,52 @@ body.block-dragging .prosemirror-dropcursor-inline {
 .cb-add { flex: 0 1 150px; min-width: 130px; height: 74px; border-radius: 14px; border: 2px dashed rgba(127, 127, 127, 0.4); display: flex; align-items: center; justify-content: center; gap: 6px; color: inherit; opacity: 0.6; font-size: 13px; font-weight: 500; background: none; }
 .cb-add:hover { opacity: 1; background: rgba(127, 127, 127, 0.06); }
 .notion-editor .control-board pre.cb-ask-command { margin: 4px 0 0; padding: 6px 10px; border-radius: 6px; font-size: 12px; background: rgba(127, 127, 127, 0.1); white-space: pre-wrap; }
+
+/* Text boxes inside blocks keep a visible cursor and selection, even while the block itself is
+   selected (the editor hides its own cursor then, and that would hide theirs too). */
+.ProseMirror-hideselection :is(input, textarea, select) { caret-color: auto; }
+.ProseMirror-hideselection :is(input, textarea)::selection { background: rgba(35, 131, 226, 0.28); }
+.ProseMirror-hideselection .code-hl-wrap textarea.code-hl-layer { caret-color: #1f2328; }
+.dark .ProseMirror-hideselection .code-hl-wrap textarea.code-hl-layer { caret-color: #e6e6e6; }
+
+/* Command output colours: the 16 terminal colours (tuned for each theme) and colours by meaning. */
+.term-output {
+  --ansi-black: #3b3b3b; --ansi-red: #c4323a; --ansi-green: #1f883d; --ansi-yellow: #9a6700; --ansi-blue: #0969da; --ansi-magenta: #8250df; --ansi-cyan: #1b7c83; --ansi-white: #6e7781;
+  --ansi-bright-black: #6e7781; --ansi-bright-red: #e5534b; --ansi-bright-green: #2da44e; --ansi-bright-yellow: #bf8700; --ansi-bright-blue: #218bff; --ansi-bright-magenta: #a475f9; --ansi-bright-cyan: #3192aa; --ansi-bright-white: #8c959f;
+}
+.dark .term-output {
+  --ansi-black: #6e7681; --ansi-red: #ff7b72; --ansi-green: #7ee787; --ansi-yellow: #e3b341; --ansi-blue: #79c0ff; --ansi-magenta: #d2a8ff; --ansi-cyan: #76e3ea; --ansi-white: #c9d1d9;
+  --ansi-bright-black: #8b949e; --ansi-bright-red: #ffa198; --ansi-bright-green: #56d364; --ansi-bright-yellow: #f2cc60; --ansi-bright-blue: #a5d6ff; --ansi-bright-magenta: #e2c5ff; --ansi-bright-cyan: #b3f0ff; --ansi-bright-white: #f0f6fc;
+}
+.term-tone-error, .term-tone-stderr { color: var(--ansi-red); }
+.term-tone-warn { color: var(--ansi-yellow); }
+.term-tone-ok { color: var(--ansi-green); }
+.term-tone-info { color: var(--ansi-blue); }
+.term-tone-muted { color: var(--ansi-bright-black); }
+
+/* Control board background colours (--bg-c), soft in both themes. */
+.control-board.cb-tinted { background: color-mix(in srgb, var(--bg-c) 13%, #fbfaf8); border-color: color-mix(in srgb, var(--bg-c) 30%, transparent); }
+.dark .control-board.cb-tinted { background: color-mix(in srgb, var(--bg-c) 16%, #1f1f1f); border-color: color-mix(in srgb, var(--bg-c) 35%, transparent); }
+.control-board.cb-tinted pre[data-terminal-output] { background: color-mix(in srgb, var(--bg-c) 6%, rgba(0, 0, 0, 0.04)); }
+
+/* Line numbers in code and command boxes (like VS Code): lines don't wrap, so each number
+   stays next to its line; the numbers scroll with the text. */
+.code-hl-wrap .code-hl-gutter {
+  flex: none;
+  min-width: 2.6em;
+  padding: 14px 10px 14px 6px;
+  overflow: hidden;
+  text-align: right;
+  white-space: pre !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #8c959f;
+  user-select: none;
+  border-right: 1px solid rgba(127, 127, 127, 0.18);
+}
+.dark .code-hl-wrap .code-hl-gutter { color: #5c6370; }
+.code-hl-numbered .code-hl-layer { white-space: pre; overflow-wrap: normal; padding-left: 12px; }
+.code-hl-numbered textarea.code-hl-layer { overflow-x: auto; }
+.terminal-command .code-hl-gutter { padding: 0 10px 0 0; line-height: 1.5; min-width: 2.2em; }
+.terminal-command.code-hl-numbered .code-hl-layer { padding-left: 10px; }

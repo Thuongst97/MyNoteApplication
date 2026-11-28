@@ -48,8 +48,8 @@ export function shellInvocation(shell: ShellId, command: string, platform: Termi
     case 'pwsh':
       return {
         file: shell === 'pwsh' ? 'pwsh' : 'powershell.exe',
-        // UTF-8 output, so accents and symbols come through.
-        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8\n${command}`],
+        // UTF-8 output, so accents and symbols come through; PowerShell 7 keeps its colours.
+        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; if ($PSStyle) { $PSStyle.OutputRendering = 'Ansi' }\n${command}`],
       }
     case 'cmd':
       // Several lines run one after another; chcp switches output to UTF-8.

@@ -8,6 +8,7 @@ import { filterSlashCommands } from '@/components/Editor/slashCommands'
 import { docToMarkdown } from '@/lib/toMarkdown'
 import { docToText } from '@/lib/docText'
 import { untrustScripts } from '@/lib/untrust'
+import { plainText } from '@/lib/ansi'
 import type { TerminalExit, TerminalStream } from '@/lib/terminal'
 import { makeEditor } from '../editor/helpers'
 
@@ -40,10 +41,14 @@ describe('terminal block', () => {
     act(() => emitData(req.runId, 'stdout', '\u001b[32mhi\u001b[0m\n'))
     act(() => emitData(req.runId, 'stderr', 'warning: x\n'))
     await waitFor(() => expect(document.querySelector('[data-terminal-output]')!.textContent).toBe('hi\nwarning: x\n'))
-    expect(screen.getByText('warning: x', { exact: false }).className).toMatch(/c4323a/)
+    // Coloured by meaning: a warning line is orange (plain error output would be red).
+    expect(screen.getByText('warning: x', { exact: false }).closest('[class^="term-tone"]')!.className).toBe('term-tone-warn')
     act(() => emitExit({ runId: req.runId, code: 0, signal: null }))
     await waitFor(() => expect(screen.getByText(/Done/)).toBeInTheDocument())
-    expect(attrs()).toMatchObject({ output: 'hi\nwarning: x\n', exitCode: 0 })
+    // Saved with its colours (shown again when the page reopens); copied/exported without them.
+    expect(attrs()).toMatchObject({ exitCode: 0 })
+    expect(plainText(attrs().output)).toBe('hi\nwarning: x\n')
+    expect(attrs().output).toContain('\u001b[32m')
     expect(attrs().ranAt).toBeGreaterThan(0)
   })
 

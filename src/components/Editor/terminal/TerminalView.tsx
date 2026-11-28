@@ -4,10 +4,9 @@ import { Check, Copy, Eraser, FolderOpen, Play, ShieldAlert, Square, SquareTermi
 import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { SHELLS, effectiveShell, shellsFor, type ShellId } from '@/lib/terminal'
+import { SHELLS, effectiveShell, shellsFor } from '@/lib/terminal'
 import { RunOutput, statusFromExitCode, useCommandRun } from './useCommandRun'
 
-const PROMPT: Record<ShellId, string> = { powershell: 'PS>', pwsh: 'PS>', cmd: '>', bash: '$', zsh: '%', sh: '$' }
 
 /** Terminal block: a command, a Run button, and the output underneath. */
 export function TerminalView({ node, updateAttributes, editor, selected }: NodeViewProps) {
@@ -126,7 +125,6 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
       </div>
 
       <div contentEditable={false} className="flex gap-2 px-3 py-2">
-        <span className="select-none pt-[1px] font-mono text-[13px] leading-[1.5] text-[#2f9e5b]">{PROMPT[shell]}</span>
         <HighlightedTextarea
           ref={textRef}
           language={SHELLS[shell].language}
@@ -134,6 +132,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
           readOnly={!editable}
           rows={lines}
           aria-label="Command"
+          lineNumbers
           placeholder={shell === 'cmd' ? 'dir' : shell.startsWith('p') && shell !== 'pwsh' ? 'Get-ChildItem' : 'ls -la'}
           onChange={(e) => updateAttributes({ command: e.target.value, trusted: true })}
           onKeyDown={(e) => {
@@ -173,7 +172,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
         </div>
       )}
 
-      <RunOutput chunks={run.chunks} saved={output} status={run.status ?? statusFromExitCode(exitCode)} running={run.running} durationMs={durationMs} ranAt={ranAt} />
+      <RunOutput chunks={run.chunks} saved={output} status={run.status ?? statusFromExitCode(exitCode)} running={run.running} durationMs={durationMs} ranAt={ranAt} exitCode={run.status?.kind === 'error' ? null : exitCode} />
     </NodeViewWrapper>
   )
 }

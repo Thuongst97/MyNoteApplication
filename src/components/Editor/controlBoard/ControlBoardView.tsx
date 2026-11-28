@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
-import { ArrowLeft, ArrowRight, Check, Copy, Eraser, Pencil, Play, Plus, ShieldAlert, Square, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Copy, Eraser, Pencil, Play, Plus, ShieldAlert, ShieldQuestion, Square, Trash2, X } from 'lucide-react'
 import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { RunOutput, statusFromExitCode, useCommandRun } from '../terminal/useCommandRun'
 import { Popover } from '@/components/ui/Popover'
@@ -91,7 +91,12 @@ export function BoardButtonFace({
         </span>
       )}
       {running && <span className="cb-led" aria-hidden />}
-      {button.confirm && (style === 'raised' || style === 'keycap' || style === 'card') && <span className="cb-tag">asks first</span>}
+      {/* "Asks first": a small badge on the corner (never over the label). */}
+      {button.confirm && (
+        <span className="cb-tag" title="Asks before running" aria-label="asks first">
+          <ShieldQuestion size={11} strokeWidth={2.4} />
+        </span>
+      )}
     </button>
   )
 }
@@ -126,7 +131,7 @@ function ViewChoice({ value, onChange, color, inherit }: { value: ButtonView | n
 
 /** Control board: buttons that run hidden commands, one shared output area; Edit board to change it. */
 export function ControlBoardView({ node, updateAttributes, editor, selected, getPos }: NodeViewProps) {
-  const a = node.attrs as { title: string; style: ButtonStyle; view: ButtonView; size: number; shell: string | null; cwd: string; lastButton: string; output: string; exitCode: number | null; ranAt: number | null; durationMs: number | null; trusted: boolean }
+  const a = node.attrs as { title: string; color: string; style: ButtonStyle; view: ButtonView; size: number; shell: string | null; cwd: string; lastButton: string; output: string; exitCode: number | null; ranAt: number | null; durationMs: number | null; trusted: boolean }
   const buttons = normalizeButtons(node.attrs.buttons)
   const platform = api.platform
   const editable = editor.isEditable
@@ -134,6 +139,8 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask>(null)
   const [runningId, setRunningId] = useState<string | null>(null)
+  // Shell and folder of the last run in this session (shown next to its result).
+  const [lastRun, setLastRun] = useState<{ shell: ReturnType<typeof effectiveShell>; cwd: string } | null>(null)
   const [iconOpen, setIconOpen] = useState(false)
   const iconRef = useRef<HTMLButtonElement>(null)
   const latest = useRef({ updateAttributes })
@@ -186,6 +193,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
 
   const execute = (b: BoardButton) => {
     if (!b.command.trim()) return
+    setLastRun({ shell: shellOf(b), cwd: b.cwd || a.cwd })
     setRunningId(b.id)
     updateAttributes({ lastButton: b.label || 'Button' })
     void run.start({ command: b.command, shell: shellOf(b), cwd: b.cwd || a.cwd }).then((started) => !started && setRunningId(null))
@@ -225,16 +233,49 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
   const field = 'rounded-md border border-black/10 bg-white px-2 py-1 text-[13px] outline-none focus:border-blue-400 dark:border-white/15 dark:bg-[#2a2a2a]'
 
   return (
-    <NodeViewWrapper className={cn('control-board terminal-block my-2 overflow-hidden rounded-xl border border-black/10 bg-[#f7f6f3] dark:border-white/10 dark:bg-[#1f1f1f]', selected && 'ring-2 ring-blue-400/60')} data-control-board="">
+    <NodeViewWrapper
+      className={cn('control-board terminal-block my-2 overflow-hidden rounded-xl border border-black/10 bg-[#f7f6f3] dark:border-white/10 dark:bg-[#1f1f1f]', a.color && a.color in ICON_COLORS && 'cb-tinted', selected && 'ring-2 ring-blue-400/60')}
+      style={a.color && a.color in ICON_COLORS ? { ['--bg-c' as string]: ICON_COLORS[a.color as keyof typeof ICON_COLORS] } : undefined}
+      data-control-board=""
+    >
       {/* Title bar */}
       <div contentEditable={false} className="no-drag flex flex-wrap items-center gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10">
-        {editing ? (
-          <input aria-label="Board title" value={a.title} onChange={(e) => updateAttributes({ title: e.target.value })} className={cn(field, 'min-w-[160px] flex-1 font-semibold')} />
+        {/* The name: click it to rename the board, any time. */}
+        {editable ? (
+          <input
+            aria-label="Board title"
+            value={a.title}
+            placeholder="Name this board"
+            onChange={(e) => updateAttributes({ title: e.target.value.slice(0, 120) })}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            className="min-w-[160px] flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[15px] font-semibold outline-none hover:border-black/10 focus:border-blue-400 focus:bg-white dark:hover:border-white/15 dark:focus:bg-[#2a2a2a]"
+          />
         ) : (
           <span className="flex-1 truncate text-[15px] font-semibold">{a.title || 'Control board'}</span>
         )}
+        {editable && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditing((v) => !v)
+              setSelectedId(null)
+              setAsk(null)
+            }}
+            className={cn('flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium', editing ? 'bg-[#2383e2] text-white hover:bg-[#1f74c9]' : 'opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10')}
+          >
+            {editing ? (
+              <>
+                <Check size={13} /> Done
+              </>
+            ) : (
+              <>
+                <Pencil size={12} /> Edit board
+              </>
+            )}
+          </button>
+        )}
         {editing && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-2 text-xs">
             <span className="opacity-60">Style</span>
             <select aria-label="Board button style" value={a.style} onChange={(e) => updateAttributes({ style: e.target.value })} className={field}>
               {(Object.keys(BUTTON_STYLES) as ButtonStyle[]).map((s) => (
@@ -248,6 +289,31 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             <span className="opacity-60">Size</span>
             <input type="range" aria-label="Board button size" min={MIN_SIZE * 100} max={MAX_SIZE * 100} step={5} value={Math.round((a.size ?? 1) * 100)} onChange={(e) => updateAttributes({ size: clampSize(Number(e.target.value) / 100) })} className="w-[90px]" />
             <span className="w-9 tabular-nums opacity-60">{Math.round((a.size ?? 1) * 100)}%</span>
+            <span className="opacity-60">Background</span>
+            <div className="flex items-center gap-1" role="radiogroup" aria-label="Board background">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!a.color}
+                aria-label="No colour"
+                title="No colour"
+                onClick={() => updateAttributes({ color: '' })}
+                className={cn('h-4 w-4 rounded-full border border-black/20 bg-[#f7f6f3] dark:border-white/30 dark:bg-[#1f1f1f]', !a.color && 'ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-[#1f1f1f]')}
+              />
+              {BUTTON_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={a.color === c}
+                  aria-label={`${c} background`}
+                  title={c}
+                  onClick={() => updateAttributes({ color: c })}
+                  style={{ background: `color-mix(in srgb, ${ICON_COLORS[c]} 35%, #fff)` }}
+                  className={cn('h-4 w-4 rounded-full border border-black/10', a.color === c && 'ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-[#1f1f1f]')}
+                />
+              ))}
+            </div>
             <span className="opacity-60">Shell</span>
             <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
               {shellsFor(platform).map((s) => (
@@ -258,27 +324,6 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             </select>
             <input aria-label="Board folder" value={a.cwd} onChange={(e) => updateAttributes({ cwd: e.target.value })} placeholder="Folder (home)" spellCheck={false} className={cn(field, 'w-[180px] font-mono text-[12px]')} />
           </div>
-        )}
-        {editable && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditing((v) => !v)
-              setSelectedId(null)
-              setAsk(null)
-            }}
-            className={cn('flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium', editing ? 'bg-[#2383e2] text-white hover:bg-[#1f74c9]' : 'opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10')}
-          >
-            {editing ? (
-              <>
-                <Check size={13} /> Done
-              </>
-            ) : (
-              <>
-                <Pencil size={12} /> Edit board
-              </>
-            )}
-          </button>
         )}
       </div>
 
@@ -417,6 +462,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
               value={sel.command}
               rows={Math.min(10, Math.max(2, sel.command.split('\n').length))}
               aria-label="Button command"
+              lineNumbers
               placeholder={shellOf(sel) === 'cmd' ? 'dir' : shellOf(sel).startsWith('p') && shellOf(sel) !== 'pwsh' ? 'Get-ChildItem' : 'ls -la'}
               onChange={(e) => patch(sel.id, { command: e.target.value })}
               onKeyDown={(e) => e.stopPropagation()}
@@ -531,6 +577,8 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
         running={run.running}
         durationMs={a.durationMs}
         ranAt={a.ranAt}
+        exitCode={run.status?.kind === 'error' ? null : a.exitCode}
+        ranWith={lastRun ? `${SHELLS[lastRun.shell].label} · ${lastRun.cwd || 'home folder'}` : undefined}
         maxHeight={280}
         heading={
           (a.lastButton || run.running) && (
