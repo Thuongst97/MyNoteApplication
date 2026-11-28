@@ -4,7 +4,7 @@ import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/re
 import { Check, Palette } from 'lucide-react'
 import { Popover } from '@/components/ui/Popover'
 import { cn } from '@/lib/utils'
-import { EMOJIS } from '../pickerData'
+import { EmojiPicker } from '@/components/ui/EmojiPicker'
 import { BLOCK_COLORS, BLOCK_COLOR_IDS, blockBackground, normalizeBlockColor } from './blockColors'
 
 /** Callout: icon + colored box around editable blocks. Hover for color/icon options. */
@@ -61,34 +61,21 @@ export function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
           </button>
         </div>
       )}
-      <Popover open={iconOpen} onClose={() => setIconOpen(false)} anchor={iconRef} className="w-64 p-2">
-        <div className="grid grid-cols-8 gap-0.5">
-          {EMOJIS.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => {
-                updateAttributes({ icon: e })
-                setIconOpen(false)
-              }}
-              className="flex h-7 w-7 items-center justify-center rounded text-lg hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-        {icon && (
-          <button
-            type="button"
-            onClick={() => {
-              updateAttributes({ icon: '' })
-              setIconOpen(false)
-            }}
-            className="mt-1.5 w-full rounded-md px-2 py-1 text-left text-xs opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
-          >
-            Remove icon
-          </button>
-        )}
+      <Popover open={iconOpen} onClose={() => setIconOpen(false)} anchor={iconRef} className="p-2">
+        <EmojiPicker
+          onPick={(e) => {
+            updateAttributes({ icon: e })
+            setIconOpen(false)
+          }}
+          onRemove={
+            icon
+              ? () => {
+                  updateAttributes({ icon: '' })
+                  setIconOpen(false)
+                }
+              : undefined
+          }
+        />
       </Popover>
       <Popover open={colorOpen} onClose={() => setColorOpen(false)} anchor={colorRef} className="w-48 p-1.5">
         <div className="px-1.5 pb-1 text-[11px] font-medium opacity-50">Background</div>

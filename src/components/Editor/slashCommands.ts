@@ -6,6 +6,7 @@ import { autoSaver } from '@/lib/autoSave'
 import { newId } from '@/lib/utils'
 import { newMindMap } from './mindmap/mindmapModel'
 import { MERMAID_TEMPLATE } from './mermaid/renderMermaid'
+import { openEmojiPicker } from './emoji/EmojiInsert'
 import {
   CheckSquare,
   Code2,
@@ -38,6 +39,7 @@ import {
   Quote,
   Type,
   Zap,
+  Smile,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -228,6 +230,16 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     icon: FileText,
     keywords: ['md', 'markdown', 'readme', 'doc', 'import', 'gfm'],
     run: (e, r) => e.chain().focus().deleteRange(r).insertMarkdown().run(),
+  },
+  {
+    title: 'Emoji',
+    description: 'Add an emoji to the text (or press Ctrl+;).',
+    icon: Smile,
+    keywords: ['emoji', 'icon', 'smiley', 'symbol', 'emoticon'],
+    run: (e, r) => {
+      e.chain().focus().deleteRange(r).run()
+      openEmojiPicker(e)
+    },
   },
   {
     title: 'Callout',

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { EmojiInsertPicker } from './emoji/EmojiInsertPicker'
 import { EditorContent, useEditor, type JSONContent, type Editor as TiptapEditor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -177,6 +178,7 @@ export function Editor({ pageId, initialContent, onChange, onReady, onExitTop, v
         {/* The slide is zoomed: menus live in <body> so they keep their normal size and place. */}
         {editor && editor.isEditable && <FormattingToolbar editor={editor} appendTo={document.body} />}
         {editor && editor.isEditable && <TableToolbar editor={editor} appendTo={document.body} />}
+        {editor && editor.isEditable && <EmojiInsertPicker editor={editor} />}
       </div>
     )
   }
@@ -199,6 +201,7 @@ export function Editor({ pageId, initialContent, onChange, onReady, onExitTop, v
       {editor && editor.isEditable && <BlockHandle editor={editor} containerRef={containerRef} pageId={pageId} />}
       {editor && editor.isEditable && <FormattingToolbar editor={editor} />}
       {editor && editor.isEditable && <TableToolbar editor={editor} />}
+      {editor && editor.isEditable && <EmojiInsertPicker editor={editor} />}
     </div>
   )
 }

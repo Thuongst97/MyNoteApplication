@@ -100,7 +100,7 @@ describe('App (integration)', () => {
     expect(meta.icon).toBeTruthy()
     expect(meta.cover).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Change icon' }))
-    await userEvent.click(screen.getByRole('button', { name: '🚀' }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'rocket' }))[0])
     expect(s().pages.find((p) => p.title === 'Styled')!.icon).toBe('🚀')
   })
 

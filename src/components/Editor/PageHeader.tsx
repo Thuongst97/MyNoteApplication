@@ -5,6 +5,7 @@ import { useAppStore } from '@/stores/useAppStore'
 import type { PageMeta } from '@/types'
 import { Popover } from '@/components/ui/Popover'
 import { COVERS, EMOJIS, coverToCss } from './pickerData'
+import { EmojiPicker } from '@/components/ui/EmojiPicker'
 import { COVER_TOPICS, coverImageValue } from '@/lib/coverImages'
 import { cn } from '@/lib/utils'
 
@@ -257,20 +258,8 @@ export function PageHeader({ page, autoFocusTitle, onChange, onEnterBody, titleR
 
 function IconPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (icon: string | null) => void }) {
   return (
-    <Popover open={open} onClose={onClose} className="left-0 top-[88px] w-80 p-2">
-      <div className="mb-1 flex items-center justify-between px-1">
-        <span className="text-xs font-medium opacity-60">Emoji</span>
-        <button type="button" className="rounded px-1.5 py-0.5 text-xs opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10" onClick={() => onPick(null)}>
-          Remove
-        </button>
-      </div>
-      <div className="grid grid-cols-10 gap-0.5">
-        {EMOJIS.map((e) => (
-          <button key={e} type="button" onClick={() => onPick(e)} className="rounded p-1 text-xl hover:bg-black/5 dark:hover:bg-white/10">
-            {e}
-          </button>
-        ))}
-      </div>
+    <Popover open={open} onClose={onClose} className="left-0 top-[88px] p-2">
+      <EmojiPicker onPick={onPick} onRemove={() => onPick(null)} />
     </Popover>
   )
 }
