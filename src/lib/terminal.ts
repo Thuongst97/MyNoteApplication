@@ -98,3 +98,9 @@ export interface TerminalExit {
   /** Set when the shell couldn't start (not installed, bad folder…). */
   error?: string
 }
+
+/** Where commands run when no folder is set: the user's home folder (an example path for this system). */
+export function homeFolderHint(platform: TerminalPlatform): string {
+  const where = platform === 'win32' ? 'C:\\Users\\<you>' : platform === 'darwin' ? '/Users/<you>' : '/home/<you>'
+  return `Run at folder: leave empty for your home folder (${where}). Use a full path, or ~ for home (e.g. ~/projects).`
+}

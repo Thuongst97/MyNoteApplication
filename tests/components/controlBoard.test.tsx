@@ -66,6 +66,14 @@ describe('control board: use', () => {
     expect(screen.getByRole('button', { name: 'Reboot' })).not.toBeDisabled()
   })
 
+  it('"Run at folder" boxes say what an empty folder means', () => {
+    render(<Harness attrs={{ cwd: '~/work', buttons: [btn('a', 'A')] }} />)
+    press('Edit board')
+    expect(screen.getByLabelText('Board folder')).toHaveAttribute('placeholder', 'Run at folder (empty: home folder)')
+    press('A')
+    expect(screen.getByLabelText('Button folder')).toHaveAttribute('placeholder', "Run at folder (empty: board's ~/work)")
+  })
+
   it('board shell and folder apply to buttons without their own; Stop ends a run', async () => {
     const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
     const kill = vi.spyOn(api.terminal, 'kill').mockResolvedValue(true)

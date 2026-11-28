@@ -4,7 +4,7 @@ import { Check, Copy, Eraser, FolderOpen, Play, ShieldAlert, Square, SquareTermi
 import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { SHELLS, effectiveShell, shellsFor } from '@/lib/terminal'
+import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
 import { RunOutput, statusFromExitCode, useCommandRun } from './useCommandRun'
 
 
@@ -77,14 +77,15 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
             </option>
           ))}
         </select>
-        <label className="flex min-w-[120px] flex-1 items-center gap-1 rounded px-1 py-0.5 hover:bg-black/5 dark:hover:bg-white/10" title="Folder the command runs in">
+        <label className="flex min-w-[120px] flex-1 items-center gap-1 rounded px-1 py-0.5 hover:bg-black/5 dark:hover:bg-white/10" title={homeFolderHint(platform)}>
           <FolderOpen size={12} className="shrink-0 opacity-50" />
           <input
             aria-label="Run in folder"
             value={cwd}
             readOnly={!editable}
             onChange={(e) => updateAttributes({ cwd: e.target.value })}
-            placeholder="Home folder"
+            placeholder="Run at folder (empty: home folder)"
+            title={homeFolderHint(platform)}
             spellCheck={false}
             className="min-w-0 flex-1 bg-transparent font-mono text-[11px] outline-none placeholder:opacity-50"
           />

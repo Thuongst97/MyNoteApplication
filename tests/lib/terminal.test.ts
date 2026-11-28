@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { effectiveShell, formatDuration, keepTail, shellInvocation, shellsFor, stripAnsi } from '@/lib/terminal'
+import { effectiveShell, homeFolderHint, formatDuration, keepTail, shellInvocation, shellsFor, stripAnsi } from '@/lib/terminal'
 
 describe('terminal helpers', () => {
   it('offers the usual shell of each system first', () => {
@@ -46,6 +46,12 @@ describe('terminal helpers', () => {
     expect(kept.endsWith('line 4999')).toBe(true)
     expect(kept.length).toBeLessThan(1100)
     expect(keepTail('short', 1000)).toBe('short')
+  })
+
+  it('an empty "Run at folder" means the home folder (explained with this system\'s path)', () => {
+    expect(homeFolderHint('win32')).toMatch(/home folder \(C:\\Users\\<you>\)/)
+    expect(homeFolderHint('darwin')).toMatch(/\/Users\/<you>/)
+    expect(homeFolderHint('linux')).toMatch(/\/home\/<you>/)
   })
 
   it('formats run times', () => {

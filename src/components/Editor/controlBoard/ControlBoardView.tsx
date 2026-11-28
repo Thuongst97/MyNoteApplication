@@ -10,7 +10,7 @@ import { PageIcon } from '@/components/ui/PageIcon'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ICON_COLORS } from '@/lib/techIcons'
-import { SHELLS, effectiveShell, shellsFor } from '@/lib/terminal'
+import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
 import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, newButton, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
@@ -276,36 +276,50 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
           </button>
         )}
         {editing && (
-          <div className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-2 text-xs">
-            <span className="opacity-60">Style</span>
-            <select aria-label="Board button style" value={a.style} onChange={(e) => updateAttributes({ style: e.target.value })} className={field}>
-              {(Object.keys(BUTTON_STYLES) as ButtonStyle[]).map((s) => (
-                <option key={s} value={s}>
-                  {BUTTON_STYLES[s].label}
-                </option>
-              ))}
-            </select>
-            <span className="opacity-60">Look</span>
-            <ViewChoice value={a.view === 'flat' ? 'flat' : 'top'} color="blue" onChange={(v) => updateAttributes({ view: v ?? 'top' })} />
-            <span className="opacity-60">Size</span>
-            <input type="range" aria-label="Board button size" min={MIN_SIZE * 100} max={MAX_SIZE * 100} step={5} value={Math.round((a.size ?? 1) * 100)} onChange={(e) => updateAttributes({ size: clampSize(Number(e.target.value) / 100) })} className="w-[90px]" />
-            <span className="w-9 tabular-nums opacity-60">{Math.round((a.size ?? 1) * 100)}%</span>
-            <span className="opacity-60">Background</span>
-            <ColorChoice
-              label="Board background"
-              value={a.color && a.color in ICON_COLORS ? a.color : ''}
-              onChange={(c) => updateAttributes({ color: c })}
-              options={[{ id: '', swatch: '', label: 'No colour' }, ...BUTTON_COLORS.map((c) => ({ id: c, swatch: `color-mix(in srgb, ${ICON_COLORS[c]} 35%, #fff)`, label: c }))]}
-            />
-            <span className="opacity-60">Shell</span>
-            <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
-              {shellsFor(platform).map((s) => (
-                <option key={s} value={s}>
-                  {SHELLS[s].label}
-                </option>
-              ))}
-            </select>
-            <input aria-label="Board folder" value={a.cwd} onChange={(e) => updateAttributes({ cwd: e.target.value })} placeholder="Folder (home)" spellCheck={false} className={cn(field, 'w-[180px] font-mono text-[12px]')} />
+          <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            {/* Each label stays with its control when the row wraps. */}
+            <span className="flex items-center gap-1.5">
+              <span className="opacity-60">Style</span>
+              <select aria-label="Board button style" value={a.style} onChange={(e) => updateAttributes({ style: e.target.value })} className={field}>
+                {(Object.keys(BUTTON_STYLES) as ButtonStyle[]).map((s) => (
+                  <option key={s} value={s}>
+                    {BUTTON_STYLES[s].label}
+                  </option>
+                ))}
+              </select>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="opacity-60">Look</span>
+              <ViewChoice value={a.view === 'flat' ? 'flat' : 'top'} color="blue" onChange={(v) => updateAttributes({ view: v ?? 'top' })} />
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="opacity-60">Size</span>
+              <input type="range" aria-label="Board button size" min={MIN_SIZE * 100} max={MAX_SIZE * 100} step={5} value={Math.round((a.size ?? 1) * 100)} onChange={(e) => updateAttributes({ size: clampSize(Number(e.target.value) / 100) })} className="w-[90px]" />
+              <span className="w-9 tabular-nums opacity-60">{Math.round((a.size ?? 1) * 100)}%</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="opacity-60">Background</span>
+              <ColorChoice
+                label="Board background"
+                value={a.color && a.color in ICON_COLORS ? a.color : ''}
+                onChange={(c) => updateAttributes({ color: c })}
+                options={[{ id: '', swatch: '', label: 'No colour' }, ...BUTTON_COLORS.map((c) => ({ id: c, swatch: `color-mix(in srgb, ${ICON_COLORS[c]} 35%, #fff)`, label: c }))]}
+              />
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="opacity-60">Shell</span>
+              <select aria-label="Board shell" value={effectiveShell(a.shell, platform)} onChange={(e) => updateAttributes({ shell: e.target.value })} className={field}>
+                {shellsFor(platform).map((s) => (
+                  <option key={s} value={s}>
+                    {SHELLS[s].label}
+                  </option>
+                ))}
+              </select>
+            </span>
+            <span className="flex min-w-[260px] flex-1 items-center gap-1.5">
+              <span className="whitespace-nowrap opacity-60">Run at</span>
+              <input aria-label="Board folder" value={a.cwd} onChange={(e) => updateAttributes({ cwd: e.target.value })} placeholder="Run at folder (empty: home folder)" title={homeFolderHint(platform)} spellCheck={false} className={cn(field, 'min-w-0 flex-1 font-mono text-[12px]')} />
+            </span>
           </div>
         )}
       </div>
@@ -450,7 +464,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
                 </option>
               ))}
             </select>
-            <input aria-label="Button folder" value={sel.cwd} onChange={(e) => patch(sel.id, { cwd: e.target.value })} placeholder={a.cwd || 'Board folder (home)'} spellCheck={false} className={cn(field, 'min-w-[160px] flex-1 font-mono text-[12px]')} />
+            <input aria-label="Button folder" value={sel.cwd} onChange={(e) => patch(sel.id, { cwd: e.target.value })} placeholder={a.cwd ? `Run at folder (empty: board's ${a.cwd})` : 'Run at folder (empty: home folder)'} title={homeFolderHint(platform)} spellCheck={false} className={cn(field, 'min-w-[160px] flex-1 font-mono text-[12px]')} />
           </div>
 
           <span className="opacity-60">Ask first</span>
