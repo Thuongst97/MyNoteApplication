@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { PageKindIcon } from '@/components/ui/PageKindIcon'
 import { ChevronRight, Link2 } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -42,7 +43,7 @@ export function Backlinks({ pageId }: { pageId: string }) {
               className="flex items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
             >
               <span className="flex w-5 justify-center leading-none">
-                {p!.icon ?? <PageKindIcon kind={p!.kind} size={15} className="opacity-60" />}
+                {p!.icon ? <PageIcon icon={p!.icon} size={15} /> : <PageKindIcon kind={p!.kind} size={15} className="opacity-60" />}
               </span>
               <span className="truncate underline decoration-black/20 underline-offset-[3px] dark:decoration-white/20">{p!.title || 'Untitled'}</span>
             </button>

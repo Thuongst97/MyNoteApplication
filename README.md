@@ -43,7 +43,7 @@ Drag blocks with the ⋮⋮ handle, nest pages as deep as you like, and drag pag
 - **Office-style formatting:** font colour and fill palettes, text alignment, and text sizes.
 - **Links between pages:** type `@` or `[[` to link a page, link to a single block, see backlinks, and explore everything in the **Graph view**.
 - **Find anything:** `Ctrl+F` in a page, or `Ctrl+Shift+F` across all your pages.
-- **Every emoji:** search all 1,800+ emoji for page icons and callouts, with ready-made Tech and IELTS groups. In text, type `:` and a word (`:rocket`) or press `Ctrl+;`.
+- **Emoji and tech icons:** search all 1,800+ emoji, plus 200+ vector tech icons (network, database, USB, software…) and protocol badges (CAN, SOME/IP, MQTT, USB…) in 9 colours, for page icons, callouts and text. In text, type `:` and a word (`:can`, `:rocket`) or press `Ctrl+;`.
 
 ### 🧭 Diagram: from text or by hand
 

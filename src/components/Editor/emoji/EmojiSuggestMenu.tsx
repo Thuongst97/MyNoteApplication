@@ -1,10 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
-import type { Emoji } from '@/lib/emoji'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { cn } from '@/lib/utils'
 
+/** An emoji (value = the emoji) or a tech icon / badge (value = "icon:…" / "badge:…"). */
+export interface EmojiSuggestItem {
+  value: string
+  label: string
+}
 export interface EmojiSuggestMenuProps {
-  items: Emoji[]
-  command: (item: Emoji) => void
+  items: EmojiSuggestItem[]
+  command: (item: EmojiSuggestItem) => void
 }
 export interface EmojiSuggestMenuHandle {
   onKeyDown: (event: KeyboardEvent) => boolean
@@ -32,7 +37,7 @@ export const EmojiSuggestMenu = forwardRef<EmojiSuggestMenuHandle, EmojiSuggestM
     <div role="listbox" aria-label="Emoji" className="w-64 animate-pop-in rounded-lg border border-black/10 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-[#252525]">
       {items.map((item, i) => (
         <button
-          key={item.e}
+          key={item.value}
           type="button"
           role="option"
           aria-selected={i === selected}
@@ -43,8 +48,10 @@ export const EmojiSuggestMenu = forwardRef<EmojiSuggestMenuHandle, EmojiSuggestM
           }}
           className={cn('flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm', i === selected && 'bg-black/5 dark:bg-white/10')}
         >
-          <span className="text-lg leading-none">{item.e}</span>
-          <span className="truncate">{item.name}</span>
+          <span className="flex w-7 justify-center text-lg leading-none">
+            <PageIcon icon={item.value} size={18} />
+          </span>
+          <span className="truncate">{item.label}</span>
         </button>
       ))}
     </div>

@@ -133,7 +133,7 @@ describe('EmojiPicker', () => {
 
 describe('emoji in text', () => {
   it('the ":word" list moves with the arrows and picks with Enter or Tab', () => {
-    const items = searchEmoji('car', 4)
+    const items = searchEmoji('car', 4).map((e) => ({ value: e.e, label: e.name }))
     const command = vi.fn()
     const ref = createRef<EmojiSuggestMenuHandle>()
     render(<EmojiSuggestMenu ref={ref} items={items} command={command} />)

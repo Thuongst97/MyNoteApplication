@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { PageKindIcon } from '@/components/ui/PageKindIcon'
 import { ChevronRight, CodeXml, FileDown, FileUp, Link2, MoreHorizontal, Pencil, Plus, Presentation, Shapes, Trash2, FilePlus, PanelTop } from 'lucide-react'
 import { exportPageToFile, importPageFile } from '@/components/Editor/pageFiles'
@@ -187,7 +188,7 @@ export const PageTreeItem = memo(function PageTreeItem({ page, depth }: PageTree
           />
         </button>
         <span className="flex w-5 shrink-0 items-center justify-center text-[15px] leading-none">
-          {page.icon ?? <PageKindIcon kind={page.kind} size={15} className="opacity-80" />}
+          {page.icon ? <PageIcon icon={page.icon} size={15} /> : <PageKindIcon kind={page.kind} size={15} className="opacity-80" />}
         </span>
 
         {renaming ? (

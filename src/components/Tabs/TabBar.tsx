@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { PageKindIcon } from '@/components/ui/PageKindIcon'
 import { ArrowLeft, ArrowRight, CheckSquare, FileText, Network, Plus, X } from 'lucide-react'
 import { useAppStore } from '@/stores/useAppStore'
@@ -13,7 +14,7 @@ export function tabLabel(target: TabTarget, byId: Map<string, PageMeta>): { titl
   const page = byId.get(target.slice(5))
   return {
     title: page?.title || 'Untitled',
-    icon: page?.icon ? <span className="text-[14px] leading-none">{page.icon}</span> : <PageKindIcon kind={page?.kind} size={14} className="opacity-60" />,
+    icon: page?.icon ? <span className="inline-flex text-[14px] leading-none"><PageIcon icon={page.icon} size={14} /></span> : <PageKindIcon kind={page?.kind} size={14} className="opacity-60" />,
   }
 }
 

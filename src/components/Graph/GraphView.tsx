@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { iconText } from '@/lib/techIcons'
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force'
 import { Maximize2, Minus, Network, Plus, Search } from 'lucide-react'
 import type { PageLinkEdge, PageMeta } from '@/types'
@@ -257,7 +258,7 @@ export function GraphView() {
                       fill={theme === 'dark' ? '#c3c2b7' : '#52514e'}
                       style={{ paintOrder: 'stroke', stroke: surface, strokeWidth: 3 }}
                     >
-                      {(n.page.icon ? n.page.icon + ' ' : '') + truncate(n.page.title || 'Untitled', 28)}
+                      {(n.page.icon ? iconText(n.page.icon) + ' ' : '') + truncate(n.page.title || 'Untitled', 28)}
                     </text>
                   )}
                 </g>

@@ -1,4 +1,5 @@
 import { mergeAttributes, Node, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { pageKindIcon } from '@/components/ui/PageKindIcon'
 import { ArrowUpRight, FileX } from 'lucide-react'
 import { useAppStore } from '@/stores/useAppStore'
@@ -75,7 +76,7 @@ function PageLinkView({ node, selected }: NodeViewProps) {
         )}
       >
         <span className="flex w-5 shrink-0 justify-center text-[17px] leading-none">
-          {page?.icon ?? <Icon size={17} className="opacity-60" />}
+          {page?.icon ? <PageIcon icon={page.icon} size={17} /> : <Icon size={17} className="opacity-60" />}
         </span>
         <span className={cn('truncate font-medium underline decoration-black/20 underline-offset-[3px] dark:decoration-white/20', !page && 'line-through')}>
           {page ? page.title || 'Untitled' : 'Deleted page'}

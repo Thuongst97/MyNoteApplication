@@ -1,3 +1,4 @@
+import { iconText } from './techIcons'
 import type { JSONContent } from '@tiptap/react'
 
 /**
@@ -27,6 +28,7 @@ function inline(nodes: JSONContent[] | undefined): string {
       if (link && /^(https?:|mailto:)/i.test(href)) t = `[${t}](${href})`
       out += t
     } else if (n.type === 'hardBreak') out += '  \n'
+    else if (n.type === 'inlineIcon') out += escapeText(iconText(String(n.attrs?.icon ?? '')))
     else if (n.type === 'mention' || n.type === 'pageLink') out += escapeText(String(n.attrs?.label ?? n.attrs?.title ?? ''))
     else if (n.type === 'inlineMath' || n.type === 'mathInline') out += `$${String(n.attrs?.latex ?? n.attrs?.source ?? '')}$`
     else if (n.content) out += inline(n.content)
@@ -68,7 +70,7 @@ function block(n: JSONContent): string {
     case 'callout':
       return blocks(n.content)
         .split('\n')
-        .map((l, i) => `> ${i === 0 && a.icon ? `${String(a.icon)} ` : ''}${l}`)
+        .map((l, i) => `> ${i === 0 && a.icon ? `${iconText(String(a.icon))} ` : ''}${l}`)
         .join('\n')
     case 'bulletList':
       return (n.content ?? []).map((li) => `- ${indent(blocks(li.content, '\n'), '  ')}`).join('\n')

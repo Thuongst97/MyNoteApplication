@@ -233,9 +233,9 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     title: 'Emoji',
-    description: 'Add an emoji to the text (or press Ctrl+;).',
+    description: 'Add an emoji or a tech icon (or press Ctrl+;).',
     icon: Smile,
-    keywords: ['emoji', 'icon', 'smiley', 'symbol', 'emoticon'],
+    keywords: ['emoji', 'icon', 'smiley', 'symbol', 'emoticon', 'badge', 'protocol'],
     run: (e, r) => {
       e.chain().focus().deleteRange(r).run()
       openEmojiPicker(e)

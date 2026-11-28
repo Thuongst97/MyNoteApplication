@@ -1,10 +1,11 @@
 import { useDocTheme } from '@/components/Editor/docTheme'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { useRef, useState } from 'react'
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { Check, Palette } from 'lucide-react'
 import { Popover } from '@/components/ui/Popover'
 import { cn } from '@/lib/utils'
-import { EmojiPicker } from '@/components/ui/EmojiPicker'
+import { IconChooser } from '@/components/ui/IconChooser'
 import { BLOCK_COLORS, BLOCK_COLOR_IDS, blockBackground, normalizeBlockColor } from './blockColors'
 
 /** Callout: icon + colored box around editable blocks. Hover for color/icon options. */
@@ -33,7 +34,7 @@ export function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
           onClick={() => editable && setIconOpen((o) => !o)}
           className="no-drag mt-[1px] flex h-7 w-7 shrink-0 select-none items-center justify-center rounded text-lg leading-none hover:bg-black/5 dark:hover:bg-white/10"
         >
-          {icon}
+          <PageIcon icon={icon} size={20} />
         </button>
       )}
       <NodeViewContent className="callout-content min-w-0 flex-1" />
@@ -62,7 +63,7 @@ export function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
         </div>
       )}
       <Popover open={iconOpen} onClose={() => setIconOpen(false)} anchor={iconRef} className="p-2">
-        <EmojiPicker
+        <IconChooser
           onPick={(e) => {
             updateAttributes({ icon: e })
             setIconOpen(false)

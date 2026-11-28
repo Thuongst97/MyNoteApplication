@@ -1,8 +1,10 @@
 import { Extension, ReactRenderer, type Editor } from '@tiptap/react'
 import Suggestion from '@tiptap/suggestion'
 import { PluginKey } from '@tiptap/pm/state'
-import { loadEmoji, rememberEmoji, searchEmoji, type Emoji } from '@/lib/emoji'
-import { EmojiSuggestMenu, type EmojiSuggestMenuHandle, type EmojiSuggestMenuProps } from './EmojiSuggestMenu'
+import { loadEmoji, rememberEmoji, searchEmoji } from '@/lib/emoji'
+import { searchTechIcons } from '@/lib/techIcons'
+import { EmojiSuggestMenu, type EmojiSuggestItem, type EmojiSuggestMenuHandle, type EmojiSuggestMenuProps } from './EmojiSuggestMenu'
+import { isTechIcon } from './InlineIcon'
 
 /** Opens the emoji picker at the cursor (set by the editor's EmojiInsertPicker). */
 const openers = new WeakMap<Editor, () => void>()
@@ -18,6 +20,30 @@ export const openEmojiPicker = (editor: Editor) => {
   return !!open
 }
 
+/** Puts an emoji (as text) or a tech icon / badge (as an inline icon) at the cursor or over `range`. */
+export function insertIconOrEmoji(editor: Editor, value: string, range?: { from: number; to: number }) {
+  const chain = editor.chain().focus()
+  if (range) chain.deleteRange(range)
+  if (isTechIcon(value)) chain.insertInlineIcon(value)
+  else chain.insertContent(value)
+  chain.run()
+}
+
+/**
+ * Suggestions for ":query": emoji first, then up to three tech icons or badges; a badge whose
+ * text is exactly the query (":can", ":someip") comes first.
+ */
+export async function suggestFor(query: string): Promise<EmojiSuggestItem[]> {
+  if (!EMOJI_QUERY.test(query)) return []
+  await loadEmoji()
+  const q = query.replace(/_/g, ' ')
+  const icons = searchTechIcons(q, null, 3).map((h) => ({ value: h.value, label: h.label }))
+  const emoji = searchEmoji(q, icons.length ? 6 : 8).map((e) => ({ value: e.e, label: e.name }))
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const exact = icons.filter((i) => i.value.startsWith('badge:') && norm(i.label) === norm(q))
+  return [...exact, ...emoji, ...icons.filter((i) => !exact.includes(i))]
+}
+
 /** Characters that may follow ":" in an emoji search (":smile", ":thumbs_up"). */
 export const EMOJI_QUERY = /^[a-z0-9_+-]{2,30}$/i
 
@@ -25,7 +51,7 @@ export const EmojiSuggestionKey = new PluginKey('emojiSuggestion')
 
 /**
  * Emoji in text:
- * - type ":" and at least two letters (":car", ":listen") to pick from matching emoji;
+ * - type ":" and at least two letters (":car", ":can", ":usb") to pick from matching emoji and tech icons;
  * - Ctrl+; (⌘; on a Mac) opens the full picker at the cursor.
  */
 export const EmojiInsert = Extension.create({
@@ -37,7 +63,7 @@ export const EmojiInsert = Extension.create({
 
   addProseMirrorPlugins() {
     return [
-      Suggestion<Emoji, Emoji>({
+      Suggestion<EmojiSuggestItem, EmojiSuggestItem>({
         editor: this.editor,
         pluginKey: EmojiSuggestionKey,
         char: ':',
@@ -50,15 +76,11 @@ export const EmojiInsert = Extension.create({
           const $from = state.doc.resolve(range.from)
           return $from.parent.type.name !== 'codeBlock' && !$from.marks().some((m) => m.type.name === 'code')
         },
-        items: async ({ query }) => {
-          if (!EMOJI_QUERY.test(query)) return []
-          await loadEmoji()
-          return searchEmoji(query, 8)
-        },
+        items: ({ query }) => suggestFor(query),
         shouldShow: ({ query }) => EMOJI_QUERY.test(query),
         command: ({ editor, range, props }) => {
-          rememberEmoji(props.e)
-          editor.chain().focus().insertContentAt(range, props.e).run()
+          if (!isTechIcon(props.value)) rememberEmoji(props.value)
+          insertIconOrEmoji(editor as Editor, props.value, range)
         },
         render: () => {
           let renderer: ReactRenderer<EmojiSuggestMenuHandle, EmojiSuggestMenuProps> | null = null

@@ -8,6 +8,7 @@ import Image from '@tiptap/extension-image'
 import { BackgroundColor, Color, FontSize, TextStyle } from '@tiptap/extension-text-style'
 import { SlashCommand } from './SlashCommand'
 import { EmojiInsert } from './emoji/EmojiInsert'
+import { InlineIcon } from './emoji/InlineIcon'
 import { CodeBlockNode } from './code/CodeBlockNode'
 import { MarkdownNode } from './markdown/MarkdownNode'
 import { HtmlNode } from './html/HtmlNode'
@@ -123,5 +124,6 @@ export function createEditorExtensions(opts: EditorExtensionOptions = {}): AnyEx
     MoveBlockShortcuts,
     SlashCommand,
     EmojiInsert,
+    InlineIcon,
   ]
 }

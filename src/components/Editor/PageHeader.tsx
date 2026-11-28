@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { ImageIcon, Loader2, Smile, Shuffle, Trash2, Upload } from 'lucide-react'
 import { imageFilesFrom, pickImageFile, storeImageFile } from '@/lib/images'
 import { useAppStore } from '@/stores/useAppStore'
 import type { PageMeta } from '@/types'
 import { Popover } from '@/components/ui/Popover'
 import { COVERS, EMOJIS, coverToCss } from './pickerData'
-import { EmojiPicker } from '@/components/ui/EmojiPicker'
+import { IconChooser } from '@/components/ui/IconChooser'
 import { COVER_TOPICS, coverImageValue } from '@/lib/coverImages'
 import { cn } from '@/lib/utils'
 
@@ -194,7 +195,7 @@ export function PageHeader({ page, autoFocusTitle, onChange, onEnterBody, titleR
               className="rounded-lg p-1 text-[64px] leading-none outline-none transition-colors hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-blue-400 dark:hover:bg-white/10"
               aria-label="Change icon"
             >
-              {page.icon}
+              <PageIcon icon={page.icon} size={64} />
             </button>
             <IconPicker
               open={iconOpen}
@@ -259,7 +260,7 @@ export function PageHeader({ page, autoFocusTitle, onChange, onEnterBody, titleR
 function IconPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (icon: string | null) => void }) {
   return (
     <Popover open={open} onClose={onClose} className="left-0 top-[88px] p-2">
-      <EmojiPicker onPick={onPick} onRemove={() => onPick(null)} />
+      <IconChooser onPick={onPick} onRemove={() => onPick(null)} />
     </Popover>
   )
 }

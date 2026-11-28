@@ -26,6 +26,7 @@ import { DetailsContent, DetailsSummary, ToggleNode } from '@/components/Editor/
 import { EquationNode } from '@/components/Editor/equation/EquationNode'
 import { PlantUmlNode } from '@/components/Editor/plantuml/PlantUmlNode'
 import { TextAlign } from '@/components/Editor/textAlign'
+import { InlineIcon } from '@/components/Editor/emoji/InlineIcon'
 
 /** Same nodes as the app, without React node views (plain DOM rendering). */
 const noView = <T extends AnyExtension>(ext: T) => (ext as unknown as { extend: (c: object) => T }).extend({ addNodeView: () => null })
@@ -78,6 +79,7 @@ export function makeEditor(content: JSONContent | string = '') {
       BlockFlash,
       ImageSelection,
       MoveBlockShortcuts,
+      noView(InlineIcon),
     ],
   })
 }

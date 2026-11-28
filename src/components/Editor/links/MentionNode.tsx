@@ -1,4 +1,5 @@
 import { mergeAttributes, Node, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { pageKindIcon } from '@/components/ui/PageKindIcon'
 import { FileX } from 'lucide-react'
 import { useAppStore } from '@/stores/useAppStore'
@@ -66,7 +67,7 @@ function MentionView({ node, selected }: NodeViewProps) {
           !page && 'cursor-default line-through opacity-50',
         )}
       >
-        <span className="self-center leading-none">{page?.icon ?? <Icon size={14} className="opacity-60" />}</span>
+        <span className="self-center leading-none">{page?.icon ? <PageIcon icon={page.icon} size={14} /> : <Icon size={14} className="opacity-60" />}</span>
         <span className="underline decoration-black/25 underline-offset-[3px] dark:decoration-white/25">
           {page ? page.title || 'Untitled' : 'Deleted page'}
           {blockId && label && <span className="opacity-60"> › {label}</span>}

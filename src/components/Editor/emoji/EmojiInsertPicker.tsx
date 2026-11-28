@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'
-import { EmojiPicker } from '@/components/ui/EmojiPicker'
-import { registerEmojiPicker } from './EmojiInsert'
+import { IconChooser } from '@/components/ui/IconChooser'
+import { insertIconOrEmoji, registerEmojiPicker } from './EmojiInsert'
 
-/** The full emoji picker, opened at the cursor by Ctrl+; or /emoji; the pick goes into the text. */
+/** The emoji / tech icon picker, opened at the cursor by Ctrl+; or /emoji; the pick goes into the text. */
 export function EmojiInsertPicker({ editor }: { editor: Editor }) {
   const [at, setAt] = useState<{ x: number; y: number; bottom: number } | null>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -52,10 +52,10 @@ export function EmojiInsertPicker({ editor }: { editor: Editor }) {
       style={{ position: 'fixed', left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
       className="no-drag z-[400] animate-pop-in rounded-lg border border-black/10 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#252525]"
     >
-      <EmojiPicker
-        onPick={(e) => {
+      <IconChooser
+        onPick={(v) => {
           setAt(null)
-          editor.chain().focus().insertContent(e).run()
+          insertIconOrEmoji(editor, v)
         }}
       />
     </div>,

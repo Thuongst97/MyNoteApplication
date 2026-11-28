@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { PageIcon } from '@/components/ui/PageIcon'
 import { PageKindIcon } from '@/components/ui/PageKindIcon'
 import { Plus } from 'lucide-react'
 import type { PageMeta } from '@/types'
@@ -59,7 +60,7 @@ export const PageSuggestMenu = forwardRef<PageSuggestMenuHandle, PageSuggestMenu
           {item.kind === 'page' ? (
             <>
               <span className="flex w-5 shrink-0 justify-center text-base leading-none">
-                {item.page.icon ?? <PageKindIcon kind={item.page.kind} size={16} className="opacity-60" />}
+                {item.page.icon ? <PageIcon icon={item.page.icon} size={16} /> : <PageKindIcon kind={item.page.kind} size={16} className="opacity-60" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className={cn('block truncate', !item.page.title && 'opacity-50')}>{item.page.title || 'Untitled'}</span>
