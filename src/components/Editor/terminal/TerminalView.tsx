@@ -3,38 +3,9 @@ import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { Check, Copy, Eraser, FolderOpen, Play, ShieldAlert, Square, SquareTerminal, X } from 'lucide-react'
 import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { api } from '@/lib/api'
-import { newId, cn } from '@/lib/utils'
-import {
-  MAX_LIVE_OUTPUT,
-  MAX_SAVED_OUTPUT,
-  SHELLS,
-  effectiveShell,
-  formatDuration,
-  keepTail,
-  shellsFor,
-  stripAnsi,
-  type ShellId,
-  type TerminalExit,
-  type TerminalStream,
-} from '@/lib/terminal'
-
-type Chunk = { stream: TerminalStream; text: string }
-
-/** One subscription to the main process's terminal events, shared by every block. */
-const listeners = new Map<string, { data: (s: TerminalStream, t: string) => void; exit: (x: TerminalExit) => void }>()
-let subscribed = false
-function listen(runId: string, l: { data: (s: TerminalStream, t: string) => void; exit: (x: TerminalExit) => void }) {
-  if (!subscribed) {
-    subscribed = true
-    api.terminal.onData((id, stream, text) => listeners.get(id)?.data(stream, text))
-    api.terminal.onExit((x) => {
-      listeners.get(x.runId)?.exit(x)
-      listeners.delete(x.runId)
-    })
-  }
-  listeners.set(runId, l)
-  return () => listeners.delete(runId)
-}
+import { cn } from '@/lib/utils'
+import { SHELLS, effectiveShell, shellsFor, type ShellId } from '@/lib/terminal'
+import { RunOutput, statusFromExitCode, useCommandRun } from './useCommandRun'
 
 const PROMPT: Record<ShellId, string> = { powershell: 'PS>', pwsh: 'PS>', cmd: '>', bash: '$', zsh: '%', sh: '$' }
 
@@ -52,14 +23,11 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
   const platform = api.platform
   const shell = effectiveShell(node.attrs.shell, platform)
   const editable = editor.isEditable
-  const [runId, setRunId] = useState<string | null>(null)
-  const [chunks, setChunks] = useState<Chunk[] | null>(null)
-  const [status, setStatus] = useState<{ kind: 'ok' | 'fail' | 'stopped' | 'error'; text: string } | null>(null)
+  const run = useCommandRun((r) => latest.current.updateAttributes(r))
+  const runId = run.running
   const [confirming, setConfirming] = useState(false)
   const [copied, setCopied] = useState(false)
   const textRef = useRef<HTMLTextAreaElement>(null)
-  const outRef = useRef<HTMLPreElement>(null)
-  const stopRef = useRef<(() => void) | null>(null)
   const runWhenTrusted = useRef(false)
   const latest = useRef({ updateAttributes })
   latest.current.updateAttributes = updateAttributes
@@ -69,74 +37,10 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
     if (editable && !command) textRef.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  // Leaving the page stops listening (the command keeps its last saved output).
-  useEffect(() => () => stopRef.current?.(), [])
-  // Follow the output while it arrives.
-  useEffect(() => {
-    const el = outRef.current
-    if (el && runId) el.scrollTop = el.scrollHeight
-  }, [chunks, runId])
-
   const start = async () => {
     if (runId || !command.trim()) return
     if (!trusted) return setConfirming(true)
-    const id = newId()
-    const started = Date.now()
-    const all: Chunk[] = []
-    let size = 0
-    let frame = 0
-    const flush = () => {
-      frame = 0
-      setChunks([...all])
-    }
-    setChunks([])
-    setStatus(null)
-    setRunId(id)
-    stopRef.current = listen(id, {
-      data: (stream, raw) => {
-        const text = stripAnsi(raw)
-        const last = all[all.length - 1]
-        if (last?.stream === stream) last.text += text
-        else all.push({ stream, text })
-        size += text.length
-        // Keep the live view bounded: drop the oldest output.
-        while (size > MAX_LIVE_OUTPUT && all.length) {
-          const extra = size - MAX_LIVE_OUTPUT
-          if (all[0].text.length <= extra) size -= all.shift()!.text.length
-          else {
-            all[0].text = all[0].text.slice(extra)
-            size -= extra
-          }
-        }
-        frame ||= requestAnimationFrame(flush)
-      },
-      exit: (x) => {
-        if (frame) cancelAnimationFrame(frame)
-        flush()
-        const ms = Date.now() - started
-        const text = all.map((c) => c.text).join('')
-        setRunId(null)
-        stopRef.current = null
-        setStatus(
-          x.error
-            ? { kind: 'error', text: x.error }
-            : x.signal
-              ? { kind: 'stopped', text: 'Stopped' }
-              : x.code === 0
-                ? { kind: 'ok', text: 'Done' }
-                : { kind: 'fail', text: `Exit code ${x.code}` },
-        )
-        latest.current.updateAttributes({ output: keepTail(x.error ? `${text}${x.error}\n` : text, MAX_SAVED_OUTPUT), exitCode: x.error ? -1 : x.code, ranAt: started, durationMs: ms })
-      },
-    })
-    const res = await api.terminal.run({ runId: id, command, shell, cwd })
-    if ('error' in res) {
-      stopRef.current?.()
-      stopRef.current = null
-      setRunId(null)
-      setChunks(null)
-      setStatus({ kind: 'error', text: res.error })
-    }
+    await run.start({ command, shell, cwd })
   }
   // "Run it" after the warning: run as soon as the block is marked as approved.
   useEffect(() => {
@@ -146,7 +50,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trusted])
-  const stop = () => runId && void api.terminal.kill(runId)
+  const stop = run.stop
 
   const copy = async () => {
     await navigator.clipboard?.writeText(command).catch(() => {})
@@ -154,9 +58,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
     setTimeout(() => setCopied(false), 1200)
   }
 
-  const live = chunks !== null
-  const shownStatus =
-    status ?? (exitCode === null ? null : exitCode === 0 ? { kind: 'ok' as const, text: 'Done' } : exitCode === -1 ? { kind: 'error' as const, text: 'Could not run' } : { kind: 'fail' as const, text: `Exit code ${exitCode}` })
+  const live = run.chunks !== null
   const lines = Math.min(14, Math.max(1, command.split('\n').length))
 
   return (
@@ -197,8 +99,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
             title="Clear output"
             aria-label="Clear output"
             onClick={() => {
-              setChunks(null)
-              setStatus(null)
+              run.clear()
               updateAttributes({ output: '', exitCode: null, ranAt: null, durationMs: null })
             }}
             className="rounded p-1 opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
@@ -272,35 +173,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
         </div>
       )}
 
-      {(live || output || shownStatus) && (
-        <div contentEditable={false} className="border-t border-black/5 dark:border-white/10">
-          {(live ? chunks!.length > 0 : !!output) && (
-            <pre
-              ref={outRef}
-              data-terminal-output=""
-              className="selectable-text m-0 max-h-[320px] overflow-auto whitespace-pre-wrap break-words bg-black/[0.03] px-3 py-2 font-mono text-[12.5px] leading-[1.5] dark:bg-black/25"
-            >
-              {live ? chunks!.map((c, i) => (c.stream === 'stderr' ? <span key={i} className="text-[#c4323a] dark:text-[#ff7b72]">{c.text}</span> : <span key={i}>{c.text}</span>)) : output}
-            </pre>
-          )}
-          <div className="flex items-center gap-2 px-3 py-1 text-[11px]">
-            {runId ? (
-              <span className="flex items-center gap-1.5 opacity-70">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-[#2f9e5b]" /> Running…
-              </span>
-            ) : (
-              shownStatus && (
-                <span className={cn('font-medium', shownStatus.kind === 'ok' ? 'text-[#2f9e5b]' : shownStatus.kind === 'stopped' ? 'opacity-60' : 'text-[#c4323a] dark:text-[#ff7b72]')}>
-                  {shownStatus.kind === 'ok' ? '✓ ' : shownStatus.kind === 'stopped' ? '■ ' : '✗ '}
-                  {shownStatus.text}
-                </span>
-              )
-            )}
-            {!runId && durationMs !== null && <span className="opacity-50">{formatDuration(durationMs)}</span>}
-            {!runId && ranAt && <span className="opacity-50">{new Date(ranAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>}
-          </div>
-        </div>
-      )}
+      <RunOutput chunks={run.chunks} saved={output} status={run.status ?? statusFromExitCode(exitCode)} running={run.running} durationMs={durationMs} ranAt={ranAt} />
     </NodeViewWrapper>
   )
 }
