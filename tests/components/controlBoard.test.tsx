@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EditorContent, useEditor, type Editor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { api } from '@/lib/api'
+import { ControlBoardNode } from '@/components/Editor/controlBoard/ControlBoardNode'
+import { filterSlashCommands } from '@/components/Editor/slashCommands'
+import { normalizeButton, normalizeButtons, newButton, MAX_BUTTONS } from '@/lib/controlBoard'
+import { docToMarkdown } from '@/lib/toMarkdown'
+import { docToText } from '@/lib/docText'
+import { untrustScripts } from '@/lib/untrust'
+import type { TerminalExit, TerminalStream } from '@/lib/terminal'
+import { makeEditor } from '../editor/helpers'
+
+let emitData: (runId: string, stream: TerminalStream, text: string) => void = () => {}
+let emitExit: (x: TerminalExit) => void = () => {}
+beforeEach(() => {
+  vi.spyOn(api.terminal, 'onData').mockImplementation((cb) => ((emitData = cb), () => {}))
+  vi.spyOn(api.terminal, 'onExit').mockImplementation((cb) => ((emitExit = cb), () => {}))
+})
+
+const btn = (id: string, label: string, extra: object = {}) => ({ id, label, icon: '📱', color: 'green', style: null, command: `echo ${id}`, shell: null, cwd: '', confirm: false, ...extra })
+let editor: Editor | null = null
+function Harness({ attrs }: { attrs: object }) {
+  // The same content object on every render (a new one would reset the editor).
+  const [content] = useState(() => ({ type: 'doc', content: [{ type: 'controlBoard', attrs: { title: 'Tools', trusted: true, ...attrs } }, { type: 'paragraph' }] }))
+  const e = useEditor({ extensions: [StarterKit, ControlBoardNode], content, immediatelyRender: true })
+  editor = e
+  return <EditorContent editor={e} />
+}
+const attrs = () => editor!.getJSON().content![0].attrs!
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+describe('control board data', () => {
+  it('reads buttons safely: unknown values replaced, bad ids renewed, duplicates split, at most 60', () => {
+    expect(normalizeButton({ label: 'X', color: 'hotpink', style: 'huge', shell: 'python', icon: '<b>', confirm: 'yes' })).toMatchObject({ label: 'X', color: 'blue', style: null, shell: null, icon: 'b', confirm: false })
+    expect(normalizeButton({ id: '../evil' })!.id).not.toBe('../evil')
+    const twins = normalizeButtons([{ id: 'a' }, { id: 'a' }])
+    expect(twins[0].id).not.toBe(twins[1].id)
+    expect(normalizeButtons(Array.from({ length: 80 }, (_, i) => ({ id: `b${i}` })))).toHaveLength(MAX_BUTTONS)
+    expect(normalizeButtons('nope')).toEqual([])
+    expect(newButton(1)).toMatchObject({ label: 'Button 2', color: 'green', command: '' })
+  })
+})
+
+describe('control board: use', () => {
+  it('a button runs its hidden command; the output shows under the board with the button name', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    render(<Harness attrs={{ buttons: [btn('a', 'List devices', { cwd: '/tmp', shell: 'sh' }), btn('b', 'Reboot')] }} />)
+    expect(screen.queryByText('echo a')).toBeNull() // commands stay hidden
+    press('List devices')
+    await waitFor(() => expect(run).toHaveBeenCalledWith(expect.objectContaining({ command: 'echo a', shell: 'sh', cwd: '/tmp' })))
+    const { runId } = run.mock.calls[0][0]
+    // One at a time: the other buttons wait.
+    expect(screen.getByRole('button', { name: 'Reboot' })).toBeDisabled()
+    expect(document.querySelector('[data-board-button="a"]')!.className).toMatch(/cb-running/)
+    act(() => emitData(runId, 'stdout', 'emulator-5554 device\n'))
+    act(() => emitExit({ runId, code: 0, signal: null }))
+    await waitFor(() => expect(screen.getByText(/Done/)).toBeInTheDocument())
+    expect(screen.getByText('▶ List devices')).toBeInTheDocument()
+    expect(attrs()).toMatchObject({ output: 'emulator-5554 device\n', exitCode: 0, lastButton: 'List devices' })
+    expect(screen.getByRole('button', { name: 'Reboot' })).not.toBeDisabled()
+  })
+
+  it('board shell and folder apply to buttons without their own; Stop ends a run', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    const kill = vi.spyOn(api.terminal, 'kill').mockResolvedValue(true)
+    render(<Harness attrs={{ shell: 'zsh', cwd: '~/work', buttons: [btn('a', 'Logcat')] }} />)
+    press('Logcat')
+    await waitFor(() => expect(run).toHaveBeenCalledWith(expect.objectContaining({ shell: 'zsh', cwd: '~/work' })))
+    fireEvent.click(screen.getByRole('button', { name: /Stop/ }))
+    expect(kill).toHaveBeenCalledWith(run.mock.calls[0][0].runId)
+  })
+
+  it('"ask first" buttons show the command and run only after Run', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    render(<Harness attrs={{ buttons: [btn('r', 'Reboot', { confirm: true, command: 'adb reboot' })] }} />)
+    press('Reboot')
+    const dialog = screen.getByRole('alertdialog', { name: 'Run Reboot?' })
+    expect(within(dialog).getByText('adb reboot')).toBeInTheDocument()
+    expect(run).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: /Cancel/ }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    press('Reboot')
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(run).toHaveBeenCalledWith(expect.objectContaining({ command: 'adb reboot' })))
+  })
+
+  it('a board from an imported or pasted page asks before running, then is trusted', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    render(<Harness attrs={{ trusted: false, buttons: [btn('a', 'Clean', { command: 'rm -rf ~/tmp/x' })] }} />)
+    press('Clean')
+    expect(screen.getByRole('alertdialog', { name: 'Run commands from this board?' })).toBeInTheDocument()
+    expect(run).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Trust and run' }))
+    await waitFor(() => expect(run).toHaveBeenCalled())
+    expect(attrs().trusted).toBe(true)
+  })
+
+  it('a command that cannot start says why and frees the board', async () => {
+    vi.spyOn(api.terminal, 'run').mockResolvedValue({ error: 'Folder not found: /x' })
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    press('A')
+    await waitFor(() => expect(screen.getByText(/Folder not found/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'B' })).not.toBeDisabled()
+  })
+})
+
+describe('control board: edit', () => {
+  it('a new board opens in edit mode; Add button creates one to fill in', async () => {
+    render(<Harness attrs={{ buttons: [] }} />)
+    expect(screen.getByLabelText('Board title')).toBeInTheDocument()
+    press('Add button')
+    expect(attrs().buttons).toHaveLength(1)
+    fireEvent.change(await screen.findByLabelText('Button label'), { target: { value: 'Build' } })
+    fireEvent.change(screen.getByLabelText('Button command'), { target: { value: 'npm run build' } })
+    expect(attrs().buttons[0]).toMatchObject({ label: 'Build', command: 'npm run build' })
+  })
+
+  it('choose each button’s type, colour, shell, folder and "ask first" (quick edits all stick)', async () => {
+    render(<Harness attrs={{ trusted: false, buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    press('Edit board')
+    press('A')
+    fireEvent.click(screen.getByRole('radio', { name: 'Round' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'purple' }))
+    fireEvent.change(screen.getByLabelText('Button shell'), { target: { value: 'sh' } })
+    fireEvent.change(screen.getByLabelText('Button folder'), { target: { value: '/opt' } })
+    fireEvent.click(screen.getByLabelText('Ask before running'))
+    expect(attrs().buttons[0]).toMatchObject({ style: 'round', color: 'purple', shell: 'sh', cwd: '/opt', confirm: true })
+    expect(attrs().trusted).toBe(true) // edited by the user
+    await waitFor(() => expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-style')).toBe('round'))
+    // The board style applies to buttons without their own.
+    fireEvent.change(screen.getByLabelText('Board button style'), { target: { value: 'pill' } })
+    await waitFor(() => expect(document.querySelector('[data-board-button="b"]')!.getAttribute('data-style')).toBe('pill'))
+    expect(document.querySelector('[data-board-button="a"]')!.getAttribute('data-style')).toBe('round')
+  })
+
+  it('move, duplicate and delete buttons; Done returns to use mode', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    press('Edit board')
+    press('B')
+    press('Move left')
+    expect(attrs().buttons.map((b: { id: string }) => b.id)).toEqual(['b', 'a'])
+    fireEvent.click(screen.getByRole('button', { name: /Duplicate/ }))
+    expect(attrs().buttons.map((b: { label: string }) => b.label)).toEqual(['B', 'B copy', 'A'])
+    await screen.findByDisplayValue('B copy')
+    fireEvent.click(screen.getByRole('button', { name: /Delete button/ }))
+    expect(attrs().buttons.map((b: { label: string }) => b.label)).toEqual(['B', 'A'])
+    press('Done')
+    expect(screen.queryByLabelText('Board title')).toBeNull()
+  })
+})
+
+describe('control board in documents', () => {
+  const doc = { type: 'doc', content: [{ type: 'controlBoard', attrs: { title: 'Android tools', shell: 'powershell', trusted: true, buttons: [btn('a', 'List devices', { command: 'adb devices' }), btn('b', 'Reboot', { command: 'adb reboot', shell: 'cmd' })], output: 'emulator-5554' } }] }
+
+  it('Markdown lists each button with its command; search finds labels, commands and output', () => {
+    expect(docToMarkdown(doc)).toBe('**Android tools**\n\n- List devices\n\n```powershell\nadb devices\n```\n\n- Reboot\n\n```bat\nadb reboot\n```\n')
+    const text = docToText(doc)
+    for (const s of ['Android tools', 'List devices', 'adb reboot', 'emulator-5554']) expect(text).toContain(s)
+  })
+
+  it('imported or pasted boards keep their buttons but never their approval', () => {
+    expect(untrustScripts(doc).content[0].attrs.trusted).toBe(false)
+    const e = makeEditor(doc)
+    const html = e.getHTML()
+    const pasted = makeEditor(html)
+    const a = pasted.getJSON().content![0].attrs!
+    expect(a).toMatchObject({ title: 'Android tools', trusted: false })
+    expect(a.buttons.map((b: { command: string }) => b.command)).toEqual(['adb devices', 'adb reboot'])
+    expect(makeEditor('<div data-type="control-board" data-buttons="not json"></div>').getJSON().content![0].attrs!.buttons).toEqual([])
+  })
+
+  it('/control board inserts an empty board', () => {
+    expect(filterSlashCommands('control board')[0].title).toBe('Control board')
+    expect(filterSlashCommands('buttons')[0].title).toBe('Control board')
+    const e = makeEditor('<p></p>')
+    e.commands.insertControlBoard()
+    expect(e.getJSON().content!.find((n) => n.type === 'controlBoard')!.attrs).toMatchObject({ buttons: [], trusted: true, style: 'raised' })
+  })
+})

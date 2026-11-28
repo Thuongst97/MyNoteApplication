@@ -1,5 +1,6 @@
 import { iconText } from './techIcons'
 import { SHELLS, isShell } from './terminal'
+import { normalizeButtons } from './controlBoard'
 import type { JSONContent } from '@tiptap/react'
 
 /**
@@ -96,6 +97,16 @@ function block(n: JSONContent): string {
       const lang = SHELLS[isShell(a.shell) ? a.shell : 'bash'].language
       const out = String(a.output ?? '').replace(/\n+$/, '')
       return [fence(lang === 'dos' ? 'bat' : lang, String(a.command ?? '')), ...(out ? [fence('text', out)] : [])].join('\n\n')
+    }
+    case 'controlBoard': {
+      const buttons = normalizeButtons(a.buttons)
+      const parts = [`**${escapeText(String(a.title || 'Control board'))}**`]
+      for (const b of buttons) {
+        const sh: unknown = b.shell ?? a.shell
+        const lang = SHELLS[isShell(sh) ? sh : 'bash'].language
+        parts.push(`- ${escapeText(b.label || 'Button')}`, fence(lang === 'dos' ? 'bat' : lang, b.command))
+      }
+      return parts.join('\n\n')
     }
     case 'mermaid':
       return fence('mermaid', String(a.code ?? ''))

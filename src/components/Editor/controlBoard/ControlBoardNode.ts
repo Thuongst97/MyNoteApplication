@@ -1,0 +1,90 @@
+import { mergeAttributes, Node, ReactNodeViewRenderer } from '@tiptap/react'
+import { withBlockBoundary } from '@/components/ui/ErrorBoundary'
+import { insertBlockAtCursor } from '../mermaid/MermaidNode'
+import { ControlBoardView } from './ControlBoardView'
+import { MAX_SAVED_OUTPUT, isShell } from '@/lib/terminal'
+import { isButtonStyle, normalizeButtons } from '@/lib/controlBoard'
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    controlBoard: {
+      /** Inserts an empty control board, open for editing. */
+      insertControlBoard: () => ReturnType
+    }
+  }
+}
+
+const num = (v: string | null) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null)
+const parseButtons = (el: HTMLElement) => {
+  try {
+    return normalizeButtons(JSON.parse(el.getAttribute('data-buttons') ?? '[]'))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Control board: buttons that each run a hidden command on this computer, with one output area.
+ * Like terminal blocks, a board from someone else (imported page, pasted content) asks before
+ * its first run.
+ */
+export const ControlBoardNode = Node.create({
+  name: 'controlBoard',
+  group: 'block',
+  atom: true,
+  draggable: false,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      title: { default: 'Control board', parseHTML: (el) => (el.getAttribute('data-title') ?? '').slice(0, 120), renderHTML: (a) => ({ 'data-title': a.title }) },
+      buttons: { default: [], parseHTML: (el) => parseButtons(el), renderHTML: (a) => ({ 'data-buttons': JSON.stringify(a.buttons ?? []) }) },
+      /** Style of buttons that don't choose their own. */
+      style: { default: 'raised', parseHTML: (el) => (isButtonStyle(el.getAttribute('data-style')) ? el.getAttribute('data-style') : 'raised'), renderHTML: (a) => ({ 'data-style': a.style }) },
+      /** Shell and folder for buttons that don't choose their own (null: the system's usual shell). */
+      shell: { default: null, parseHTML: (el) => (isShell(el.getAttribute('data-shell')) ? el.getAttribute('data-shell') : null), renderHTML: (a) => (a.shell ? { 'data-shell': a.shell } : {}) },
+      cwd: { default: '', parseHTML: (el) => el.getAttribute('data-cwd') ?? '', renderHTML: (a) => (a.cwd ? { 'data-cwd': a.cwd } : {}) },
+      /** The last run: which button, its output (end of it), exit code and timing. */
+      lastButton: { default: '', parseHTML: (el) => el.getAttribute('data-last-button') ?? '', renderHTML: (a) => (a.lastButton ? { 'data-last-button': a.lastButton } : {}) },
+      output: { default: '', parseHTML: (el) => (el.getAttribute('data-output') ?? '').slice(-MAX_SAVED_OUTPUT), renderHTML: (a) => (a.output ? { 'data-output': a.output } : {}) },
+      exitCode: { default: null, parseHTML: (el) => num(el.getAttribute('data-exit-code')), renderHTML: (a) => (a.exitCode !== null ? { 'data-exit-code': String(a.exitCode) } : {}) },
+      ranAt: { default: null, parseHTML: (el) => num(el.getAttribute('data-ran-at')), renderHTML: (a) => (a.ranAt ? { 'data-ran-at': String(a.ranAt) } : {}) },
+      durationMs: { default: null, parseHTML: (el) => num(el.getAttribute('data-duration')), renderHTML: (a) => (a.durationMs !== null ? { 'data-duration': String(a.durationMs) } : {}) },
+      /** The user made or approved these commands. Never read from HTML; cleared on import. */
+      trusted: { default: false, parseHTML: () => false, renderHTML: () => ({}) },
+    }
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-type="control-board"]' }]
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    // Readable in other apps too: the title and the buttons' labels.
+    const labels = normalizeButtons(node.attrs.buttons).map((b) => ['li', b.label || 'Button'])
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'control-board' }), ['strong', node.attrs.title || 'Control board'], ['ul', ...labels]]
+  },
+
+  renderText: ({ node }) => String(node.attrs.title ?? ''),
+
+  addNodeView() {
+    const render = ReactNodeViewRenderer(withBlockBoundary(ControlBoardView))
+    return (props) => {
+      const view = render(props) as ReturnType<typeof render> & { ignoreMutation: (m: MutationRecord | { type: 'selection'; target: Node }) => boolean }
+      const original = view.ignoreMutation.bind(view)
+      view.ignoreMutation = (m) => m.type === 'selection' || original(m)
+      return view
+    }
+  },
+
+  addCommands() {
+    return {
+      insertControlBoard:
+        () =>
+        ({ tr, dispatch, state }) => {
+          if (dispatch) insertBlockAtCursor(tr, state, this.type.create({ trusted: true }))
+          return true
+        },
+    }
+  },
+})

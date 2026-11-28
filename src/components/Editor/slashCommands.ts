@@ -42,6 +42,7 @@ import {
   Zap,
   Smile,
   SquareTerminal,
+  Gamepad2,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -246,6 +247,13 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     icon: SquareTerminal,
     keywords: ['powershell', 'pwsh', 'ps1', 'windows', 'terminal', 'command'],
     run: (e, r) => e.chain().focus().deleteRange(r).insertTerminal({ shell: api.platform === 'win32' ? 'powershell' : 'pwsh' }).run(),
+  },
+  {
+    title: 'Control board',
+    description: 'Buttons that run commands, with the result below.',
+    icon: Gamepad2,
+    keywords: ['control', 'board', 'buttons', 'button', 'panel', 'dashboard', 'actions', 'commands', 'scripts', 'launcher', 'controlboard'],
+    run: (e, r) => e.chain().focus().deleteRange(r).insertControlBoard().run(),
   },
   {
     title: 'Emoji',

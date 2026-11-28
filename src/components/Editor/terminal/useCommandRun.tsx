@@ -50,8 +50,9 @@ export function useCommandRun(onFinish: (r: RunResult) => void) {
   // Leaving the page stops listening (the block keeps its last saved output).
   useEffect(() => () => stopRef.current?.(), [])
 
-  const start = async ({ command, shell, cwd }: { command: string; shell: ShellId; cwd: string }) => {
-    if (runId || !command.trim()) return
+  /** Starts the command; false when it couldn't start (the reason is in `status`). */
+  const start = async ({ command, shell, cwd }: { command: string; shell: ShellId; cwd: string }): Promise<boolean> => {
+    if (runId || !command.trim()) return false
     const id = newId()
     const started = Date.now()
     const all: Chunk[] = []
@@ -99,7 +100,9 @@ export function useCommandRun(onFinish: (r: RunResult) => void) {
       setRunId(null)
       setChunks(null)
       setStatus({ kind: 'error', text: res.error })
+      return false
     }
+    return true
   }
 
   return {
@@ -124,6 +127,7 @@ export function RunOutput({
   durationMs,
   ranAt,
   heading,
+  actions,
   maxHeight = 320,
 }: {
   chunks: Chunk[] | null
@@ -133,6 +137,8 @@ export function RunOutput({
   durationMs: number | null
   ranAt: number | null
   heading?: ReactNode
+  /** Buttons at the end of the status line (Stop, Clear…). */
+  actions?: ReactNode
   maxHeight?: number
 }) {
   const outRef = useRef<HTMLPreElement>(null)
@@ -166,6 +172,7 @@ export function RunOutput({
         )}
         {!running && durationMs !== null && <span className="opacity-50">{formatDuration(durationMs)}</span>}
         {!running && ranAt ? <span className="opacity-50">{new Date(ranAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span> : null}
+        {actions}
       </div>
     </div>
   )

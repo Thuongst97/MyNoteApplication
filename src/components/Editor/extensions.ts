@@ -10,6 +10,7 @@ import { SlashCommand } from './SlashCommand'
 import { EmojiInsert } from './emoji/EmojiInsert'
 import { InlineIcon } from './emoji/InlineIcon'
 import { TerminalNode } from './terminal/TerminalNode'
+import { ControlBoardNode } from './controlBoard/ControlBoardNode'
 import { CodeBlockNode } from './code/CodeBlockNode'
 import { MarkdownNode } from './markdown/MarkdownNode'
 import { HtmlNode } from './html/HtmlNode'
@@ -127,5 +128,6 @@ export function createEditorExtensions(opts: EditorExtensionOptions = {}): AnyEx
     EmojiInsert,
     InlineIcon,
     TerminalNode,
+    ControlBoardNode,
   ]
 }
