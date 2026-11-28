@@ -98,7 +98,7 @@ function applySgr(style: AnsiStyle, params: number[]): AnsiStyle {
 
 const LOGCAT = /^(?:\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s|([VDIWEF])\/[^(:]{1,80}(?:\(\s*\d+\))?:)/
 const NO_ERRORS = /\b(?:0|no|zero)\s+(?:errors?|failures?|failed|problems?|vulnerabilities)\b/i
-const ERROR = /\b(?:error|errors|err!|failed|failure|fatal|exception|traceback|panic|denied|refused|not found|no such file|cannot|can't|couldn't|unable to|is not recognized|categoryinfo|fullyqualifiederrorid)\b|^\s*(?:✗|✘|×)\s/i
+const ERROR = /\b(?:error|errors|err!|failed|failure|fatal|exception|traceback|panic|denied|refused|not found|not known|no such file|cannot|can't|couldn't|could not|unable to|timed out|unreachable|no route to host|is not recognized|categoryinfo|fullyqualifiederrorid)\b|^\s*(?:✗|✘|×)\s/i
 const WARN = /\b(?:warn|warning|warnings|deprecated)\b|^\s*⚠/i
 const OK = /\b(?:success|successful|successfully|succeeded|passed|pass|done|completed|up to date|up-to-date|ok)\b|^\s*(?:✓|✔)\s?/i
 

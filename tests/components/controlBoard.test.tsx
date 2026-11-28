@@ -110,6 +110,33 @@ describe('control board: use', () => {
   })
 })
 
+describe('control board: remote commands (ssh)', () => {
+  it('a button with a multi-line ssh command sends it exactly as written', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    const command = "ssh build 'bash -s' <<'EOF'\nset -e\ncd ~/project\ngit pull\nmake build\nEOF"
+    render(<Harness attrs={{ shell: 'zsh', buttons: [btn('a', 'Remote build', { command })] }} />)
+    press('Remote build')
+    await waitFor(() => expect(run).toHaveBeenCalledWith(expect.objectContaining({ command, shell: 'zsh' })))
+    const { runId } = run.mock.calls[0][0]
+    act(() => emitData(runId, 'stdout', 'Already up to date.\nbuild ok\n'))
+    act(() => emitData(runId, 'stderr', 'make: *** [build] Error 2\n'))
+    act(() => emitExit({ runId, code: 2, signal: null }))
+    await waitFor(() => expect(screen.getByText(/Exit code 2/)).toBeInTheDocument())
+    expect(screen.getByText('make: *** [build] Error 2', { exact: false }).closest('[class^="term-tone"]')!.className).toBe('term-tone-error')
+  })
+
+  it('Stop on an ssh run shows "Stopped" (even though ssh exits by itself with 255)', async () => {
+    const run = vi.spyOn(api.terminal, 'run').mockResolvedValue({ ok: true })
+    vi.spyOn(api.terminal, 'kill').mockResolvedValue(true)
+    render(<Harness attrs={{ buttons: [btn('a', 'Tail logs', { command: 'ssh -tt build "tail -f /var/log/app.log"' })] }} />)
+    press('Tail logs')
+    await waitFor(() => expect(run).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: /Stop/ }))
+    act(() => emitExit({ runId: run.mock.calls[0][0].runId, code: 255, signal: 'SIGTERM' }))
+    await waitFor(() => expect(screen.getByText(/Stopped/)).toBeInTheDocument())
+  })
+})
+
 describe('control board: edit', () => {
   it('a new board opens in edit mode; Add button creates one to fill in', async () => {
     render(<Harness attrs={{ buttons: [] }} />)

@@ -39,6 +39,13 @@ describe('command output colours', () => {
     expect(lineTone('password: hunter')).toBeNull()
   })
 
+  it('ssh problems show as errors', () => {
+    expect(lineTone('user@build: Permission denied (publickey).')).toBe('error')
+    expect(lineTone('ssh: connect to host build port 22: Connection refused')).toBe('error')
+    expect(lineTone('Host key verification failed.')).toBe('error')
+    expect(lineTone('ssh: Could not resolve hostname buidl: Name or service not known')).toBe('error')
+  })
+
   it('Android logcat lines by level', () => {
     expect(lineTone('11-28 13:01:03.900  2345  2345 E AndroidRuntime: FATAL EXCEPTION: main')).toBe('error')
     expect(lineTone('11-28 13:01:03.001  2345  2345 W System: resource leak')).toBe('warn')

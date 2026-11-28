@@ -30,6 +30,13 @@ describe('terminal helpers', () => {
     expect(cmd.args.at(-1)).toBe('"chcp 65001>nul & dir & echo done"')
   })
 
+  it('a multi-line ssh command (here document) goes to the shell as one piece, unchanged', () => {
+    const cmd = "ssh build 'bash -s' <<'EOF'\ncd ~/project\ngit pull\nmake build\nEOF"
+    expect(shellInvocation('bash', cmd, 'linux').args).toEqual(['-c', cmd])
+    expect(shellInvocation('zsh', cmd, 'darwin').args).toEqual(['-l', '-c', cmd])
+    expect(shellInvocation('pwsh', 'ssh build "cd ~/project && make build"', 'win32').args.at(-1)).toMatch(/\nssh build "cd ~\/project && make build"$/)
+  })
+
   it('removes color codes and keeps the end of long output', () => {
     expect(stripAnsi('\u001b[32mgreen\u001b[0m line\r\nnext')).toBe('green line\nnext')
     expect(stripAnsi('\u001b]0;title\u0007text')).toBe('text')

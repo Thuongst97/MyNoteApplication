@@ -33,6 +33,9 @@ export function resolveCwd(cwd: unknown, home = os.homedir()): string | { error:
  */
 export class TerminalRunner {
   private runs = new Map<string, ChildProcess>()
+  /** Runs the user stopped: reported as stopped even when the program exits by itself on the
+   * signal (ssh, for example, catches it and exits with code 255). */
+  private stopped = new Set<string>()
 
   constructor(
     private sink: TerminalSink,
@@ -89,7 +92,8 @@ export class TerminalRunner {
       if (done) return
       done = true
       this.runs.delete(runId)
-      this.sink.exit({ runId, ...exit })
+      const wasStopped = this.stopped.delete(runId)
+      this.sink.exit({ runId, ...exit, ...(wasStopped && !exit.error && { signal: exit.signal ?? 'SIGTERM' }) })
     }
     child.on('error', (err: NodeJS.ErrnoException) =>
       finish({ code: null, signal: null, error: err.code === 'ENOENT' ? `${file} is not installed (or not on the PATH).` : err.message }),
@@ -103,6 +107,7 @@ export class TerminalRunner {
     const child = typeof runId === 'string' ? this.runs.get(runId) : undefined
     if (!child?.pid) return false
     const pid = child.pid
+    this.stopped.add(runId as string)
     if (this.platform === 'win32') {
       this.spawnFn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
     } else {
