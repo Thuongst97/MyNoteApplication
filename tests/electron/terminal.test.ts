@@ -105,7 +105,7 @@ describe('terminal runner checks every request', () => {
 
   it('on Windows, Stop ends the whole process tree', () => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 4242 })
-    const spawnFn = vi.fn(() => child)
+    const spawnFn = vi.fn((..._args: unknown[]) => child)
     const r = new TerminalRunner({ data: () => {}, exit: () => {} }, 'win32', spawnFn as never)
     r.run({ runId: 'w', command: 'ping -t localhost', shell: 'cmd', cwd: '' })
     expect(spawnFn.mock.calls[0][2]).toMatchObject({ windowsVerbatimArguments: true, windowsHide: true, detached: false })
