@@ -6,6 +6,7 @@ import { MAIN_FRAME, PAD_X, PAD_Y, SLIDE_BACKGROUNDS, SLIDE_H, SLIDE_W, buildCss
 import { GRAIN_BG, themeVars, type SlideTheme } from '@/lib/slideThemes'
 import { SurfaceThemeContext } from '@/components/Editor/docTheme'
 import { InkLayer } from './InkLayer'
+import { ShapeSvg, shapeInkClass } from './Shape'
 import { fontStyle } from '@/lib/pageFont'
 import { cn } from '@/lib/utils'
 
@@ -249,6 +250,19 @@ export const SlideBody = memo(function SlideBody({ content, frame = MAIN_FRAME }
 /** A box (chart, code, text…) read-only at its place. */
 export const SlideBoxView = memo(function SlideBoxView({ box }: { box: SlideBox }) {
   const editor = useReadOnlyEditor(box.content)
+  const deckAccent = useContext(DeckContext)?.theme?.accent
+  if (box.shape) {
+    return (
+      <div className={cn('slide-box slide-shape', shapeInkClass(box, deckAccent))} data-box-id={box.id} data-shape={box.shape} style={rectStyle(box)}>
+        <ShapeSvg box={box} />
+        {box.shape !== 'line' && (
+          <div className="slide-content slide-shape-text">
+            <EditorContent editor={editor} />
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="slide-box" data-box-id={box.id} style={rectStyle(box)}>
       <div className="slide-content">

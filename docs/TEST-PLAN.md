@@ -101,6 +101,9 @@ remote-debugging port, which only listens on this computer.
 | X3 | Web page: edit code, preview updates, full screen, Esc | A |
 | X4 | Tasks: add a task, move it between quadrants, due date | A |
 | X5 | Reminders show a desktop notification | M |
+| X6 | Presentation: shapes and fill, delete + undo/redo, Comparison layout | A |
+| X7 | Presentation: presenter view shows notes, G slide grid, grid view (slide sorter) | A |
+| X8 | Presentation: Export PDF saves one page per visible slide (needs the save dialog) | M |
 
 ## 8. Look and settings
 | ID | Scenario | Type |

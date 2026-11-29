@@ -74,6 +74,9 @@ Obsidian, Platinum, Electric Night, Ivory Editorial, Glacier, Studio White, Lume
 - Move and resize anything on a slide: text, charts, code, diagrams and images.
 - Transitions, animations, a laser pointer and drawing on slides while you present.
 - Slide master, footer, slide numbers and speaker notes.
+- Shapes (with fill and outline), 8 layouts, and undo for every slide action.
+- Presenter view with your notes, the next slide and a timer; jump to any slide with G.
+- Grid view to reorder the deck, and export to PDF.
 
 <img src="docs/screenshots/intro-slide-gallery.png" alt="The presentation theme gallery with light and dark themes" width="820">
 

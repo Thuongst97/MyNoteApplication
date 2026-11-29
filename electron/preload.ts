@@ -65,6 +65,9 @@ const api: ElectronAPI = {
       return () => ipcRenderer.removeListener('terminal:exit', listener)
     },
   },
+  presentation: {
+    exportPdf: (name: string) => ipcRenderer.invoke('presentation:pdf', name),
+  },
   diagrams: {
     copyImage: (png: Uint8Array) => ipcRenderer.invoke('diagram:copy', png),
     save: (svg: string, png: Uint8Array, name: string) => ipcRenderer.invoke('diagram:save', svg, png, name),

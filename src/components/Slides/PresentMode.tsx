@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, Eraser, Highlighter, MousePointer2, PenLine, Trash2, X, Zap } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eraser, Grid3x3, Highlighter, MonitorPlay, MousePointer2, Pause, PenLine, Play, RotateCcw, Trash2, X, Zap } from 'lucide-react'
 import { buildSteps, showStep, type InkStroke, type SlideData, type SlideTransition } from '@/lib/presentation'
 import { cn } from '@/lib/utils'
 import { SlideView } from './SlideCanvas'
@@ -20,16 +20,41 @@ const PEN_COLOR = '#e03e3e'
 const HL_COLOR = '#fde047'
 const TRANSITION_MS = 600
 
+/** "4:05" or "1:02:03" for a duration. */
+export function formatClock(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(t / 3600)
+  const m = Math.floor((t % 3600) / 60)
+  const sec = String(t % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
+}
+
+const NOTES_SIZE_KEY = 'pn-presenter-notes-size'
+
 /** Ink drawn during the show, per slide id (offered to keep when the show ends). */
 export type ShowInk = Record<string, InkStroke[]>
 
 /**
  * Full-screen slide show. → / Space / PageDown / click: next animation or slide; ← / PageUp:
  * back; Home / End; B: black screen; Ctrl+P pen, Ctrl+I highlighter, Ctrl+E eraser, Ctrl+L
- * laser pointer, Ctrl+A arrow, E: erase the slide's ink; Esc: back to the arrow, then end.
+ * laser pointer, Ctrl+A arrow, E: erase the slide's ink; S: presenter view (notes, next
+ * slide, timer); G: all slides, to jump to one; Esc: back to the arrow, then end.
  * `onClose` gets the slide index the show ended on and the ink to keep (if any).
  */
-export function PresentMode({ slides, font, start, onClose }: { slides: SlideData[]; font?: string | null; start: number; onClose: (index: number, keepInk?: ShowInk) => void }) {
+export function PresentMode({
+  slides,
+  font,
+  start,
+  onClose,
+  presenter: startPresenter = false,
+}: {
+  slides: SlideData[]
+  font?: string | null
+  start: number
+  onClose: (index: number, keepInk?: ShowInk) => void
+  /** Start in presenter view. */
+  presenter?: boolean
+}) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ slide: Math.max(0, Math.min(slides.length - 1, start)), step: 0 })
   const [prev, setPrev] = useState<{ slide: number; dir: 1 | -1; transition: SlideTransition } | null>(null)
@@ -39,8 +64,14 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
   const [ink, setInk] = useState<ShowInk>({})
   const [askKeep, setAskKeep] = useState(false)
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
-  const state = useRef({ pos, tool, ink, askKeep })
-  state.current = { pos, tool, ink, askKeep }
+  const [presenter, setPresenter] = useState(startPresenter)
+  /** All slides as a grid (null: closed; else the highlighted slide). */
+  const [overview, setOverview] = useState<number | null>(null)
+  // Presenter timer: time shown = elapsed before the last start + time since then.
+  const [timer, setTimer] = useState<{ base: number; since: number | null }>(() => ({ base: 0, since: Date.now() }))
+  const [, setTick] = useState(0)
+  const state = useRef({ pos, tool, ink, askKeep, overview })
+  state.current = { pos, tool, ink, askKeep, overview }
 
   const finish = useCallback(
     (keep?: boolean) => onClose(state.current.pos.slide, keep ? state.current.ink : undefined),
@@ -117,6 +148,30 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
         e.preventDefault()
         return setTool((t) => (t === toolKeys[k] && k !== 'a' ? 'pointer' : toolKeys[k]))
       }
+      // The slide grid has its own keys.
+      const ov = state.current.overview
+      if (ov !== null) {
+        e.preventDefault()
+        const cols = 4
+        const moveBy: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }
+        if (e.key === 'Escape' || k === 'g' || e.key === '-') setOverview(null)
+        else if (moveBy[e.key] !== undefined) setOverview(Math.max(0, Math.min(slides.length - 1, ov + moveBy[e.key])))
+        else if (e.key === 'Home') setOverview(0)
+        else if (e.key === 'End') setOverview(slides.length - 1)
+        else if (e.key === 'Enter' || e.key === ' ') {
+          setOverview(null)
+          jump(ov)
+        }
+        return
+      }
+      if (!mod && (k === 'g' || e.key === '-')) {
+        e.preventDefault()
+        return setOverview(state.current.pos.slide)
+      }
+      if (!mod && k === 's') {
+        e.preventDefault()
+        return setPresenter((v) => !v)
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         // First Esc puts the pen away; the next one ends the show.
@@ -147,6 +202,14 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
     }
   }, [end, step, jump, slides])
 
+  // The presenter's clock and timer tick every second.
+  useEffect(() => {
+    if (!presenter) return
+    const t = setInterval(() => setTick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [presenter])
+  const elapsed = timer.base + (timer.since !== null ? Date.now() - timer.since : 0)
+
   // Hide the cursor and controls when the mouse rests (not while drawing or pointing).
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>
@@ -163,7 +226,8 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
     }
   }, [])
 
-  const width = Math.floor(Math.min(size.w, (size.h * 16) / 9))
+  // Presenter view: the slide takes ~60% of the width, next slide and notes beside it.
+  const width = presenter ? Math.floor(Math.min(size.w * 0.6 - 48, ((size.h - 140) * 16) / 9)) : Math.floor(Math.min(size.w, (size.h * 16) / 9))
   const slide = slides[pos.slide]
   const drawing = tool === 'pen' || tool === 'highlighter' || tool === 'eraser'
   const slideInk = slide ? (ink[slide.id] ?? []) : []
@@ -194,6 +258,25 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
     </>
   )
 
+  const stage = (
+      <div className="relative" style={{ width, height: (width * 9) / 16 }}>
+      {outgoing && prev && (
+        <div key={`out-${outgoing.id}`} className={cn('absolute inset-0', `pn-out-${prev.transition}-${prev.dir === 1 ? 'fwd' : 'back'}`)}>
+          <SlideView slide={outgoing} font={font} width={width}>
+            {showLayer(outgoing, false)}
+          </SlideView>
+        </div>
+      )}
+      {slide && (
+        <div key={slide.id} className={cn('absolute inset-0', prev && `pn-in-${prev.transition}-${prev.dir === 1 ? 'fwd' : 'back'}`)} data-testid="present-slide">
+          <SlideView slide={slide} font={font} width={width} step={pos.step} animate>
+            {showLayer(slide, true)}
+          </SlideView>
+        </div>
+      )}
+    </div>
+  )
+
   return createPortal(
     <div
       ref={rootRef}
@@ -203,30 +286,31 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
       data-testid="present-mode"
       className={cn('fixed inset-0 z-[500] flex select-none items-center justify-center overflow-hidden bg-black', idle && tool === 'pointer' && 'cursor-none', tool === 'laser' && 'cursor-none')}
       onClick={(e) => {
-        if (drawing || askKeep || (e.target as HTMLElement).closest('button, [data-present-ui]')) return
+        if (drawing || askKeep || overview !== null || (e.target as HTMLElement).closest('button, [data-present-ui]')) return
         step(1)
       }}
       onContextMenu={(e) => {
         e.preventDefault()
-        if (!drawing && !askKeep) step(-1)
+        if (!drawing && !askKeep && overview === null) step(-1)
       }}
     >
-      <div className="relative" style={{ width, height: (width * 9) / 16 }}>
-        {outgoing && prev && (
-          <div key={`out-${outgoing.id}`} className={cn('absolute inset-0', `pn-out-${prev.transition}-${prev.dir === 1 ? 'fwd' : 'back'}`)}>
-            <SlideView slide={outgoing} font={font} width={width}>
-              {showLayer(outgoing, false)}
-            </SlideView>
-          </div>
-        )}
-        {slide && (
-          <div key={slide.id} className={cn('absolute inset-0', prev && `pn-in-${prev.transition}-${prev.dir === 1 ? 'fwd' : 'back'}`)} data-testid="present-slide">
-            <SlideView slide={slide} font={font} width={width} step={pos.step} animate>
-              {showLayer(slide, true)}
-            </SlideView>
-          </div>
-        )}
-      </div>
+      {presenter ? (
+        <PresenterLayout
+          stage={stage}
+          slides={slides}
+          pos={pos}
+          font={font}
+          elapsed={elapsed}
+          paused={timer.since === null}
+          onPause={() => setTimer((t) => (t.since === null ? { base: t.base, since: Date.now() } : { base: t.base + Date.now() - t.since, since: null }))}
+          onReset={() => setTimer((t) => ({ base: 0, since: t.since === null ? null : Date.now() }))}
+          onOverview={() => setOverview(pos.slide)}
+          onExit={() => setPresenter(false)}
+          onEnd={end}
+        />
+      ) : (
+        stage
+      )}
       {black && <div className="absolute inset-0 bg-black" data-testid="present-black" />}
       {tool === 'laser' && <LaserPointer />}
       {/* Progress along the bottom edge. */}
@@ -257,8 +341,16 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
         <ToolButton label="Erase all ink on slide (E)" onClick={() => slide && setInk((m) => ({ ...m, [slide.id]: [] }))} disabled={!slideInk.length}>
           <Trash2 size={15} />
         </ToolButton>
+        <span className="mx-0.5 h-4 w-px bg-white/25" />
+        <ToolButton label="All slides (G)" onClick={() => setOverview(pos.slide)}>
+          <Grid3x3 size={15} />
+        </ToolButton>
+        <ToolButton label="Presenter view (S)" active={presenter} onClick={() => setPresenter((v) => !v)}>
+          <MonitorPlay size={15} />
+        </ToolButton>
       </div>
 
+      {!presenter && (
       <div
         data-present-ui=""
         className={cn(
@@ -279,7 +371,22 @@ export function PresentMode({ slides, font, start, onClose }: { slides: SlideDat
           <X size={15} />
         </button>
       </div>
+      )}
 
+      {overview !== null && (
+        <SlideOverview
+          slides={slides}
+          font={font}
+          current={pos.slide}
+          highlighted={overview}
+          onHighlight={setOverview}
+          onPick={(i) => {
+            setOverview(null)
+            jump(i)
+          }}
+          onClose={() => setOverview(null)}
+        />
+      )}
       {askKeep && (
         <div data-present-ui="" className="absolute inset-0 flex items-center justify-center bg-black/50">
           <div role="alertdialog" aria-label="Keep ink annotations?" className="w-[360px] rounded-xl bg-white p-5 text-[#37352f] shadow-2xl">
@@ -348,5 +455,166 @@ function LaserPointer() {
       <circle cx={head.x} cy={head.y} r={9} fill="#ff2a2a" opacity={0.35} />
       <circle cx={head.x} cy={head.y} r={5} fill="#ff3b3b" />
     </svg>
+  )
+}
+
+/**
+ * Presenter view: the current slide large, the next slide and the speaker notes beside it,
+ * and a bar with the timer, the clock and the slide number.
+ */
+function PresenterLayout({
+  stage,
+  slides,
+  pos,
+  font,
+  elapsed,
+  paused,
+  onPause,
+  onReset,
+  onOverview,
+  onExit,
+  onEnd,
+}: {
+  stage: React.ReactNode
+  slides: SlideData[]
+  pos: { slide: number; step: number }
+  font?: string | null
+  elapsed: number
+  paused: boolean
+  onPause: () => void
+  onReset: () => void
+  onOverview: () => void
+  onExit: () => void
+  onEnd: () => void
+}) {
+  const [notesSize, setNotesSize] = useState(() => {
+    const n = Number(localStorage.getItem(NOTES_SIZE_KEY))
+    return n >= 14 && n <= 48 ? n : 22
+  })
+  const sizeNotes = (d: number) =>
+    setNotesSize((n) => {
+      const next = Math.max(14, Math.min(48, n + d))
+      localStorage.setItem(NOTES_SIZE_KEY, String(next))
+      return next
+    })
+  const slide = slides[pos.slide]
+  const next = slides[pos.slide + 1]
+  const left = buildSteps(slide).length - pos.step
+  const btn = 'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-white/85 hover:bg-white/10'
+  return (
+    <div className="absolute inset-0 flex flex-col bg-[#151518] text-white" data-testid="presenter-view">
+      <div data-present-ui="" className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 px-5">
+        <span className={cn('min-w-[88px] font-mono text-2xl tabular-nums', paused && 'text-white/45')} data-testid="presenter-timer" aria-label="Time elapsed">
+          {formatClock(elapsed)}
+        </span>
+        <button type="button" className={btn} onClick={onPause} aria-label={paused ? 'Resume timer' : 'Pause timer'} title={paused ? 'Resume timer' : 'Pause timer'}>
+          {paused ? <Play size={15} /> : <Pause size={15} />}
+        </button>
+        <button type="button" className={btn} onClick={onReset} aria-label="Restart timer" title="Restart timer">
+          <RotateCcw size={15} />
+        </button>
+        <span className="ml-3 text-sm text-white/50">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        <span className="mx-auto text-sm font-medium tabular-nums text-white/80" data-testid="present-counter">
+          Slide {pos.slide + 1} of {slides.length}
+        </span>
+        <button type="button" className={btn} onClick={onOverview} title="All slides (G)">
+          <Grid3x3 size={15} /> All slides
+        </button>
+        <button type="button" className={btn} onClick={onExit} title="Back to the slide only (S)">
+          <MonitorPlay size={15} /> Slide only
+        </button>
+        <button type="button" aria-label="End presentation" title="End (Esc)" className="ml-1 flex h-8 items-center rounded-md bg-white/10 px-3 text-sm font-medium hover:bg-white/20" onClick={onEnd}>
+          End show
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 gap-6 p-6">
+        <div className="flex min-w-0 flex-col items-center justify-center" style={{ flex: '0 0 60%' }}>
+          <div className="overflow-hidden rounded-md shadow-[0_8px_40px_rgba(0,0,0,0.5)] ring-1 ring-white/10">{stage}</div>
+          {left > 0 && <div className="mt-3 text-sm text-white/50">{left === 1 ? '1 more animation on this slide' : `${left} more animations on this slide`}</div>}
+        </div>
+        <div data-present-ui="" className="flex min-w-0 flex-1 flex-col gap-4">
+          <div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/45">Next</div>
+            {next ? (
+              <div className="overflow-hidden rounded-md ring-1 ring-white/10" data-testid="presenter-next">
+                <SlideView slide={next} font={font} still />
+              </div>
+            ) : (
+              <div className="flex aspect-video items-center justify-center rounded-md border border-dashed border-white/15 text-sm text-white/40">End of the show</div>
+            )}
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="mb-2 flex items-center gap-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-white/45">Notes</span>
+              <span className="flex-1" />
+              <button type="button" aria-label="Smaller notes" title="Smaller notes" className="h-7 w-8 rounded text-sm text-white/70 hover:bg-white/10" onClick={() => sizeNotes(-2)}>
+                A−
+              </button>
+              <button type="button" aria-label="Larger notes" title="Larger notes" className="h-7 w-8 rounded text-base text-white/70 hover:bg-white/10" onClick={() => sizeNotes(2)}>
+                A+
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap rounded-md bg-white/[0.04] p-4 leading-relaxed text-white/90" style={{ fontSize: notesSize }} data-testid="presenter-notes">
+              {slide?.notes?.trim() ? slide.notes : <span className="text-white/35">No notes for this slide.</span>}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Every slide as a grid: click (or arrows + Enter) jumps to it. */
+function SlideOverview({
+  slides,
+  font,
+  current,
+  highlighted,
+  onHighlight,
+  onPick,
+  onClose,
+}: {
+  slides: SlideData[]
+  font?: string | null
+  current: number
+  highlighted: number
+  onHighlight: (i: number) => void
+  onPick: (i: number) => void
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>(`[data-index="${highlighted}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [highlighted])
+  return (
+    <div data-present-ui="" role="dialog" aria-label="All slides" className="absolute inset-0 z-[5] flex flex-col bg-[#0d0d0f]" data-testid="slide-overview">
+      <div className="flex h-14 shrink-0 items-center px-6 text-sm text-white/70">
+        <span className="font-medium text-white">All slides</span>
+        <span className="ml-3 text-white/40">Click a slide or use the arrows and Enter · Esc to go back</span>
+        <span className="flex-1" />
+        <button type="button" aria-label="Close all slides" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/10" onClick={onClose}>
+          <X size={16} />
+        </button>
+      </div>
+      <div ref={ref} className="grid flex-1 grid-cols-4 content-start gap-5 overflow-auto px-6 pb-8 pt-2">
+        {slides.map((s, i) => (
+          <button
+            key={s.id}
+            type="button"
+            data-index={i}
+            aria-label={`Go to slide ${i + 1}`}
+            aria-current={i === current ? 'true' : undefined}
+            onMouseEnter={() => onHighlight(i)}
+            onClick={() => onPick(i)}
+            className={cn('group text-left outline-none', i === highlighted && 'is-highlighted')}
+          >
+            <div className={cn('overflow-hidden rounded-md ring-2 transition', i === highlighted ? 'ring-[#2383e2]' : i === current ? 'ring-white/40' : 'ring-transparent')}>
+              <SlideView slide={s} font={font} still />
+            </div>
+            <div className="mt-1.5 text-xs tabular-nums text-white/55">{i + 1}</div>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

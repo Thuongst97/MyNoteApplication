@@ -61,7 +61,8 @@ describe('PresentationPage', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Title slide/ }))
     const c = await saved(id)
     expect(c.slides[1].layout).toBe('title')
-    expect(c.slides[1].content.content!.map((b) => b.type)).toEqual(['paragraph'])
+    // Nothing was typed on it yet: it gets the new layout's starter blocks.
+    expect(c.slides[1].content.content!.map((b) => b.type)).toEqual(['heading', 'paragraph'])
   })
 
   it('sets a slide background, and can apply it to all slides', async () => {

@@ -653,6 +653,21 @@ function registerIpc() {
     return { ok: true as const, path: r.filePath }
   })
 
+  // Presentations: the page renders its slides for print, then this saves them as a PDF (made here, nothing is sent).
+  handle('presentation:pdf', async (e, name: unknown) => {
+    const parent = BrowserWindow.fromWebContents(e.sender) ?? win!
+    const r = await dialog.showSaveDialog(parent, {
+      title: 'Export PDF',
+      defaultPath: path.join(app.getPath('documents'), fileNameFor(String(name ?? 'Presentation'), 'pdf')),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    })
+    if (r.canceled || !r.filePath) return { ok: false as const }
+    const file = /\.pdf$/i.test(r.filePath) ? r.filePath : `${r.filePath}.pdf`
+    const data = await e.sender.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } })
+    await fs.writeFile(file, data)
+    return { ok: true as const, path: file }
+  })
+
   // Terminal blocks: run a saved command when the user presses Run; output streams back to that page.
   handle('terminal:run', (e, req: unknown) => terminalFor(e.sender).run(req))
   handle('terminal:kill', (e, runId: unknown) => terminalFor(e.sender).kill(runId))

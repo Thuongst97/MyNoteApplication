@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JSONContent } from '@tiptap/react'
-import { Check, ChevronDown, Copy, Eraser, Eye, EyeOff, Hash, Highlighter, LayoutDashboard, LayoutTemplate, Loader2, Paintbrush, Palette, PenLine, Play, Plus, Sparkles, StickyNote, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Copy, Eraser, Eye, EyeOff, Hash, Highlighter, LayoutDashboard, LayoutTemplate, Loader2, Paintbrush, Palette, PenLine, Play, Plus, Redo2, LayoutGrid, FileDown, MonitorPlay, Sparkles, StickyNote, Trash2, Undo2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { autoSaver } from '@/lib/autoSave'
 import { useAppStore } from '@/stores/useAppStore'
-import { HIGHLIGHT_COLORS, INK_COLORS, MAIN_FRAME, MIN_BOX_H, MIN_BOX_W, alignRect, type AlignHow, cloneBox, newBox, LAYOUTS, SLIDE_BACKGROUNDS, duplicateSlide, moveSlide, newSlide, normalizePresentation, slideTitle, type FooterSettings, type SlideBackground, type SlideBox, type SlideData, type SlideLayout, type SlideMaster } from '@/lib/presentation'
+import { DeckHistory, type DeckSnapshot, isUntouched, layoutContent, newShape, type ShapeKind, HIGHLIGHT_COLORS, INK_COLORS, MAIN_FRAME, MIN_BOX_H, MIN_BOX_W, alignRect, type AlignHow, cloneBox, newBox, LAYOUTS, SLIDE_BACKGROUNDS, duplicateSlide, moveSlide, newSlide, normalizePresentation, slideTitle, type FooterSettings, type SlideBackground, type SlideBox, type SlideData, type SlideLayout, type SlideMaster } from '@/lib/presentation'
 import { slideTheme, type ThemeId } from '@/lib/slideThemes'
 import { themedPresentation } from '@/lib/themeDecks'
 import { ThemeGallery } from './ThemeGallery'
@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 import { DeckContext, SLIDE_W, SlideFrame, SlideView, type DeckInfo } from './SlideCanvas'
 import { SlideEditSurface, requestInsert, type ActiveEditor, type SlideSelection } from './SlideObjects'
 import { InsertMenu } from './InsertMenu'
+import { ObjectBar } from './ObjectBar'
+import { PrintDeck, SlideSorter } from './SlideSorter'
 import { slidesFindProvider } from './slidesFind'
 import { setFindTarget, useFindStore } from '@/stores/useFindStore'
 import { blockAtCursor } from './AnimationPanel'
@@ -54,7 +56,15 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   const [slides, setSlides] = useState<SlideData[] | null>(null)
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [presenting, setPresenting] = useState<number | null>(null)
+  /** Present with notes, next slide and timer. */
+  const [presenterView, setPresenterView] = useState(false)
+  /** Grid view of all slides (slide sorter) instead of the editor. */
+  const [grid, setGrid] = useState(false)
+  /** Slides being rendered for the PDF export. */
+  const [exporting, setExporting] = useState(false)
   const slidesRef = useRef<SlideData[]>([])
+  const currentRef = useRef<string | null>(null)
+  currentRef.current = currentId
   const [draw, setDraw] = useState<DrawState | null>(null)
   const lastDraw = useRef<DrawState>({ tool: 'pen', penColor: INK_COLORS[1], hlColor: HIGHLIGHT_COLORS[0], width: PEN_WIDTHS[0] })
   const [panel, setPanel] = useState(false)
@@ -66,6 +76,16 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   const [gallery, setGallery] = useState<null | { fresh: boolean }>(null)
   /** Editing the slide master instead of a slide. */
   const [masterMode, setMasterMode] = useState(false)
+  /** Undo / redo of deck actions (text typing has the editors' own undo). */
+  const history = useRef(new DeckHistory())
+  const [, setHistoryTick] = useState(0)
+  /** Name of the action the next commit records ("delete slide"…). */
+  const actionLabel = useRef('change')
+  const act = (label: string) => void (actionLabel.current = label)
+  /** The deck settings as last saved (undo snapshots the state before a change). */
+  const savedDeck = useRef<DeckSettings>({})
+  /** Bumped when slides are replaced from outside the editors (undo, new layout): editors reload. */
+  const [editVersion, setEditVersion] = useState(0)
   // A presentation that was just created opens the theme gallery.
   const justCreated = useRef(useAppStore.getState().focusTitleFor === pageId)
   useEffect(() => {
@@ -82,6 +102,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
         const p = normalizePresentation(page?.content)
         slidesRef.current = p.slides
         deckRef.current = { theme: p.theme, footer: p.footer, master: p.master }
+        savedDeck.current = deckRef.current
         setDeckSettings(deckRef.current)
         setSlides(p.slides)
         setCurrentId(p.slides[0].id)
@@ -100,6 +121,13 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   const thumbTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const commit = useCallback(
     (next: SlideData[], quiet = false) => {
+      // Deck actions can be undone (typing is undone by the editors themselves).
+      if (!quiet) {
+        history.current.record({ slides: slidesRef.current, deck: savedDeck.current, currentId: currentRef.current, label: actionLabel.current })
+        actionLabel.current = 'change'
+        setHistoryTick((t) => t + 1)
+      }
+      savedDeck.current = deckRef.current
       slidesRef.current = next
       autoSaver.schedule({ id: pageId, content: { type: 'slides', slides: next, ...cleanDeck(deckRef.current) } as never })
       if (thumbTimer.current) clearTimeout(thumbTimer.current)
@@ -120,6 +148,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   const update = (id: string, patch: Partial<SlideData> | ((s: SlideData) => Partial<SlideData>)) =>
     commit(slidesRef.current.map((s) => (s.id === id ? clean({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }) : s)))
   const addSlide = (layout: SlideLayout = 'content') => {
+    act('new slide')
     const s = newSlide(layout)
     if (current) s.background = current.background
     const at = slidesRef.current.findIndex((x) => x.id === currentId) + 1
@@ -127,6 +156,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     setCurrentId(s.id)
   }
   const duplicate = (id: string) => {
+    act('duplicate slide')
     const { slides: next, id: newId } = duplicateSlide(slidesRef.current, id)
     commit(next)
     if (newId) setCurrentId(newId)
@@ -134,6 +164,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   const remove = (id: string) => {
     const all = slidesRef.current
     if (all.length <= 1) return
+    act('delete slide')
     const i = all.findIndex((s) => s.id === id)
     const next = all.filter((s) => s.id !== id)
     commit(next)
@@ -154,6 +185,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   updateDeckRef.current = updateDeck
   const pickTheme = (id: ThemeId | null, withSamples: boolean) => {
     setGallery(null)
+    act('theme')
     const theme = slideTheme(id)
     if (theme && withSamples) {
       const deck = themedPresentation(theme)
@@ -161,6 +193,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
       setDeckSettings(deckRef.current)
       commit(deck.slides)
       setCurrentId(deck.slides[0].id)
+      setEditVersion((v) => v + 1)
     } else updateDeck({ theme: theme?.id })
   }
   const deckInfo: DeckInfo = useMemo(() => {
@@ -203,6 +236,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     }
   }
   const deleteBox = (id: string) => {
+    act('delete')
     if (masterMode) editBoxes((bs) => bs.filter((b) => b.id !== id))
     else update(currentId!, (s) => ({ boxes: s.boxes?.filter((b) => b.id !== id), animations: s.animations?.filter((a) => a.blockId !== id) }))
     setSelected(null)
@@ -213,6 +247,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     const n = boxesNow().length
     const box = newBox({ w: width, x: Math.round((SLIDE_W - width) / 2) + (n % 5) * 24, y: 140 + (n % 5) * 24 })
     requestInsert(box.id, title)
+    act('insert')
     editBoxes((bs) => [...bs, box])
     setSelected(box.id)
   }
@@ -229,6 +264,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     const scale = sr && sr.width ? sr.width / SLIDE_W : 1
     const at = sr && r ? { x: Math.round((r.left - sr.left) / scale), y: Math.round((r.top - sr.top) / scale), w: Math.max(MIN_BOX_W, Math.round(r.width / scale)) } : {}
     const json = hit.node.toJSON()
+    act('detach block')
     const box = newBox(at, { type: 'doc', content: [json] })
     // An animated block keeps its animation as an animated box.
     if (typeof json.attrs?.blockId === 'string' && current.animations?.some((a) => a.blockId === json.attrs.blockId)) box.id = json.attrs.blockId
@@ -241,6 +277,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   const arrange = (dir: 1 | -1) => {
     const id = selected
     if (!id || id === 'main' || !current) return
+    act('arrange')
     editBoxes((bs) => {
       const list = [...bs]
       const i = list.findIndex((b) => b.id === id)
@@ -260,6 +297,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     })()
     if (!rect) return
     const to = alignRect(rect, how)
+    act('align')
     if (selected === 'main') update(current.id, { frame: { ...(current.frame ?? MAIN_FRAME), x: to.x, y: to.y } })
     else editBoxes((bs) => bs.map((b) => (b.id === selected ? { ...b, x: to.x, y: to.y } : b)))
   }
@@ -267,10 +305,92 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     const b = boxesNow().find((x) => x.id === selected)
     if (!b || !current) return
     const copy = cloneBox(b)
+    act('duplicate')
     editBoxes((bs) => [...bs, copy])
     setSelected(copy.id)
   }
+  /** Puts a shape on the slide (a little offset from the last one) and selects it. */
+  const insertShape = (kind: ShapeKind) => {
+    if (!current) return
+    const n = boxesNow().filter((b) => b.shape).length
+    const box = newShape(kind)
+    box.x += (n % 6) * 24
+    box.y += (n % 6) * 24
+    act('insert shape')
+    // Typing right away writes in the shape.
+    if (kind !== 'line') requestInsert(box.id, 'Text')
+    editBoxes((bs) => [...bs, box])
+    setSelected(box.id)
+  }
+  /** Changes the selected box's look (shape fill / outline). */
+  const patchBox = (id: string, patch: Partial<SlideBox>) => {
+    act('format')
+    editBoxes((bs) =>
+      bs.map((b) => {
+        if (b.id !== id) return b
+        const next: SlideBox = { ...b, ...patch }
+        for (const k of Object.keys(next) as Array<keyof SlideBox>) if (next[k] === undefined) delete next[k]
+        return next
+      }),
+    )
+  }
+  /** A new layout; a slide with nothing typed yet also gets the layout's starter blocks. */
+  const setLayout = (layout: SlideLayout) => {
+    if (!current) return
+    act('layout')
+    const fresh = isUntouched(current)
+    update(current.id, fresh ? { layout, content: layoutContent(layout) } : { layout })
+    if (fresh) setEditVersion((v) => v + 1)
+  }
+  const snapshot = (label = ''): DeckSnapshot => ({ slides: slidesRef.current, deck: deckRef.current, currentId: currentRef.current, label })
+  /** Shows a snapshot from the undo history. */
+  const restore = (snap: DeckSnapshot) => {
+    slidesRef.current = snap.slides
+    deckRef.current = snap.deck as DeckSettings
+    savedDeck.current = deckRef.current
+    setDeckSettings(deckRef.current)
+    setSlides(snap.slides)
+    const keep = snap.slides.some((s) => s.id === currentRef.current) ? currentRef.current : snap.currentId
+    setCurrentId(keep && snap.slides.some((s) => s.id === keep) ? keep : snap.slides[0].id)
+    setSelected(null)
+    setActive(null)
+    setEditVersion((v) => v + 1)
+    setHistoryTick((t) => t + 1)
+    autoSaver.schedule({ id: pageId, content: { type: 'slides', slides: snap.slides, ...cleanDeck(deckRef.current) } as never })
+    if (useFindStore.getState().open) useFindStore.getState().contentChanged()
+  }
+  const undo = () => {
+    const prev = history.current.undo(snapshot())
+    if (prev) restore(prev)
+  }
+  const redo = () => {
+    const next = history.current.redo(snapshot())
+    if (next) restore(next)
+  }
+  const undoRef = useRef({ undo, redo })
+  undoRef.current = { undo, redo }
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo deck actions. In a text box the editor's own undo
+  // goes first; when it has nothing left (the key isn't used), the deck's undo runs.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return
+      const k = e.key.toLowerCase()
+      const isUndo = k === 'z' && !e.shiftKey
+      const isRedo = (k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey)
+      if (!isUndo && !isRedo) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('input, textarea, select, [role="dialog"]')) return
+      if (document.body.classList.contains('drawing-open')) return
+      e.preventDefault()
+      if (isUndo) undoRef.current.undo()
+      else undoRef.current.redo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const setMasterOpts = (patch: Partial<SlideMaster>) => {
+    act('master')
     deckRef.current = { ...deckRef.current, master: cleanMaster({ ...(deckRef.current.master ?? {}), ...patch }) }
     setDeckSettings(deckRef.current)
     commit(slidesRef.current)
@@ -285,6 +405,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   /** After a show: ink the presenter chose to keep is added to the slides. */
   const endShow = (at: number, keep?: ShowInk) => {
     setPresenting(null)
+    if (keep) act('keep ink')
     if (keep) commit(slidesRef.current.map((s) => (keep[s.id]?.length ? { ...s, ink: [...(s.ink ?? []), ...keep[s.id]] } : s)))
     const s = slidesRef.current[at]
     if (s) setCurrentId(s.id)
@@ -303,8 +424,6 @@ export function PresentationPage({ pageId }: { pageId: string }) {
   }, [draw])
 
   // Ctrl+F finds in every slide of this presentation.
-  const currentRef = useRef(currentId)
-  currentRef.current = currentId
   useEffect(() => {
     const provider = slidesFindProvider({ slides: () => slidesRef.current, currentId: () => currentRef.current, open: setCurrentId })
     const off = setFindTarget(provider)
@@ -319,11 +438,37 @@ export function PresentationPage({ pageId }: { pageId: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'F5' || presenting !== null || document.body.classList.contains('drawing-open')) return
       e.preventDefault()
+      setPresenterView(e.altKey)
       setPresenting(e.shiftKey ? index : 0)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [index, presenting])
+
+  // PDF: render the slides for print, give charts and diagrams a moment, then print.
+  useEffect(() => {
+    if (!exporting) return
+    let cancelled = false
+    document.body.classList.add('pn-printing')
+    const t = setTimeout(async () => {
+      try {
+        await document.fonts?.ready
+        const r = await api.presentation.exportPdf(meta?.title || 'Presentation')
+        if (!cancelled && r.ok) useAppStore.getState().showToast('PDF saved')
+      } catch (err) {
+        if (!cancelled) useAppStore.getState().showToast(`Could not export the PDF: ${String((err as Error)?.message ?? err)}`)
+      } finally {
+        document.body.classList.remove('pn-printing')
+        if (!cancelled) setExporting(false)
+      }
+    }, 900)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+      document.body.classList.remove('pn-printing')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exporting])
 
   if (!meta) return null
   if (!slides || !current) {
@@ -344,37 +489,42 @@ export function PresentationPage({ pageId }: { pageId: string }) {
       <Toolbar
         slide={current}
         onAdd={addSlide}
-        onLayout={(layout) => update(current.id, { layout })}
-        onBackground={(background) => update(current.id, { background })}
-        onApplyBackgroundToAll={() => commit(slidesRef.current.map((s) => ({ ...s, background: current.background })))}
-        onPresent={(fromCurrent) => setPresenting(fromCurrent ? index : 0)}
+        onLayout={setLayout}
+        onBackground={(background) => (act('background'), update(current.id, { background }))}
+        onApplyBackgroundToAll={() => (act('background'), commit(slidesRef.current.map((s) => ({ ...s, background: current.background }))))}
+        undoLabel={history.current.undoLabel}
+        redoLabel={history.current.redoLabel}
+        onUndo={undo}
+        onRedo={redo}
+        onPresent={(fromCurrent, withPresenter) => {
+          setPresenterView(!!withPresenter)
+          setPresenting(fromCurrent ? index : 0)
+        }}
+        onExportPdf={() => setExporting(true)}
+        exporting={exporting}
+        grid={grid}
+        onToggleGrid={() => {
+          setGrid((g) => !g)
+          setSelected(null)
+          setDraw(null)
+          setMasterMode(false)
+        }}
         deckTools={
           <>
             <button aria-label="Theme" type="button" className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm hover:bg-black/5 dark:hover:bg-white/10" onClick={() => setGallery({ fresh: false })} title="Presentation theme">
               <Palette size={15} className="opacity-70" /> <span className="tb-label">Theme</span>
             </button>
-            <FooterMenu footer={deckSettings.footer} title={meta.title} onChange={(footer) => updateDeck({ footer: footer ?? undefined })} />
+            <FooterMenu footer={deckSettings.footer} title={meta.title} onChange={(footer) => (act('footer'), updateDeck({ footer: footer ?? undefined }))} />
           </>
         }
         objects={
-          <InsertMenu
-            onInsert={insertBox}
-            canDetach={!!active && !active.editor.isDestroyed}
-            onDetach={detachBlock}
-            boxSelected={!!selected && selected !== 'main'}
-            onForward={() => arrange(1)}
-            onBackward={() => arrange(-1)}
-            onDuplicateBox={duplicateBox}
-            onDeleteBox={() => selected && selected !== 'main' && deleteBox(selected)}
-            canAlign={!!selected}
-            onAlign={alignSelected}
-          />
+          <InsertMenu onInsert={insertBox} onShape={insertShape} canDetach={!!active && !active.editor.isDestroyed} onDetach={detachBlock} />
         }
         masterMode={masterMode}
         onToggleMaster={toggleMaster}
         hideMaster={!!current.hideMaster}
         hasMaster={!!deckSettings.master?.boxes?.length}
-        onToggleHideMaster={() => update(current.id, (s) => ({ hideMaster: s.hideMaster ? undefined : true }))}
+        onToggleHideMaster={() => (act('master'), update(current.id, (s) => ({ hideMaster: s.hideMaster ? undefined : true })))}
         drawing={!!draw}
         onToggleDraw={() => setDrawing(draw ? null : lastDraw.current)}
         animating={panel}
@@ -393,21 +543,38 @@ export function PresentationPage({ pageId }: { pageId: string }) {
           draw={draw}
           onChange={setDrawing}
           canClear={!!current.ink?.length}
-          onClear={() => update(current.id, { ink: undefined })}
+          onClear={() => (act('clear ink'), update(current.id, { ink: undefined }))}
           onDone={() => setDraw(null)}
         />
       )}
+      {grid ? (
+        <div className="flex min-h-0 flex-1">
+          <SlideSorter
+            slides={slides}
+            currentId={current.id}
+            font={meta.font}
+            onSelect={setCurrentId}
+            onOpen={(id) => {
+              setCurrentId(id)
+              setGrid(false)
+            }}
+            onMove={(id, to) => (act('move slide'), commit(moveSlide(slidesRef.current, id, to)))}
+            onDuplicate={duplicate}
+            onDelete={remove}
+          />
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1">
         <Thumbnails
           slides={slides}
           currentId={current.id}
           font={meta.font}
           onSelect={setCurrentId}
-          onMove={(id, to) => commit(moveSlide(slidesRef.current, id, to))}
+          onMove={(id, to) => (act('move slide'), commit(moveSlide(slidesRef.current, id, to)))}
           onDuplicate={duplicate}
           onDelete={remove}
           onAdd={() => addSlide()}
-          onToggleHidden={(id) => update(id, (s) => ({ hidden: s.hidden ? undefined : true }))}
+          onToggleHidden={(id) => (act('hide slide'), update(id, (s) => ({ hidden: s.hidden ? undefined : true })))}
         />
         <div className="flex min-w-0 flex-1 flex-col">
         <Stage>
@@ -422,7 +589,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
                 className="rounded-sm shadow-[0_2px_16px_rgba(0,0,0,0.12)] ring-2 ring-[#2383e2]"
               >
                 <SlideEditSurface
-                  key="__master"
+                  key={`__master:${editVersion}`}
                   pageId={pageId}
                   slide={{ id: '__master', layout: 'content', background: 'default', content: { type: 'doc', content: [] }, boxes: deckSettings.master?.boxes ?? [] }}
                   noMain
@@ -431,7 +598,7 @@ export function PresentationPage({ pageId }: { pageId: string }) {
                   onEditMain={() => {}}
                   onEditBox={(id, json) => editBoxes((bs) => bs.map((b) => (b.id === id ? { ...b, content: json } : b)), true)}
                   onFrame={() => {}}
-                  onBox={(id, patch) => editBoxes((bs) => bs.map((b) => (b.id === id ? { ...b, ...patch } : b)))}
+                  onBox={(id, patch) => (act('move'), editBoxes((bs) => bs.map((b) => (b.id === id ? { ...b, ...patch } : b))))}
                   onActive={setActive}
                   onDeleteBox={deleteBox}
                 />
@@ -439,15 +606,15 @@ export function PresentationPage({ pageId }: { pageId: string }) {
             ) : (
             <SlideFrame slide={current} font={meta.font} width={width} editing className="rounded-sm shadow-[0_2px_16px_rgba(0,0,0,0.12)] ring-1 ring-black/10 dark:ring-white/10">
               <SlideEditSurface
-                key={current.id}
+                key={`${current.id}:${editVersion}`}
                 pageId={pageId}
                 slide={current}
                 selected={selected}
                 onSelect={setSelected}
                 onEditMain={(json) => onEdit(current.id, json)}
                 onEditBox={(id, json) => commit(slidesRef.current.map((s) => (s.id === current.id ? { ...s, boxes: s.boxes?.map((b) => (b.id === id ? { ...b, content: json } : b)) } : s)), true)}
-                onFrame={(frame) => update(current.id, { frame })}
-                onBox={(id, patch) => update(current.id, (s) => ({ boxes: s.boxes?.map((b) => (b.id === id ? { ...b, ...patch } : b)) }))}
+                onFrame={(frame) => (act('move'), update(current.id, { frame }))}
+                onBox={(id, patch) => (act('move'), update(current.id, (s) => ({ boxes: s.boxes?.map((b) => (b.id === id ? { ...b, ...patch } : b)) })))}
                 onActive={setActive}
                 onDeleteBox={deleteBox}
               />
@@ -456,29 +623,44 @@ export function PresentationPage({ pageId }: { pageId: string }) {
                 tool={draw?.tool ?? null}
                 color={draw?.tool === 'highlighter' ? draw.hlColor : draw?.penColor}
                 width={draw?.width}
-                onAdd={(st) => update(current.id, (s) => ({ ink: [...(s.ink ?? []), st] }))}
-                onErase={(keep) => update(current.id, { ink: keep })}
+                onAdd={(st) => (act('draw'), update(current.id, (s) => ({ ink: [...(s.ink ?? []), st] })))}
+                onErase={(keep) => (act('erase'), update(current.id, { ink: keep }))}
               />
             </SlideFrame>
             )
           }
         </Stage>
-        <NotesPanel key={current.id} value={current.notes ?? ''} onChange={(notes) => commit(slidesRef.current.map((s) => (s.id === current.id ? { ...s, notes: notes || undefined } : s)), true)} />
+        <NotesPanel key={`${current.id}:${editVersion}`} value={current.notes ?? ''} onChange={(notes) => commit(slidesRef.current.map((s) => (s.id === current.id ? { ...s, notes: notes || undefined } : s)), true)} />
         </div>
         {panel && !masterMode && (
           <AnimationPanel
             slide={current}
             editor={active?.editor ?? null}
             boxId={active?.boxId ?? (selected && selected !== 'main' ? selected : null)}
-            onChange={(patch) => update(current.id, patch)}
-            onTransitionToAll={() => commit(slidesRef.current.map((s) => clean({ ...s, transition: current.transition })))}
+            onChange={(patch) => (act('animation'), update(current.id, patch))}
+            onTransitionToAll={() => (act('transition'), commit(slidesRef.current.map((s) => clean({ ...s, transition: current.transition }))))}
             onPreview={() => setPresenting(index)}
             onClose={() => setPanel(false)}
           />
         )}
       </div>
+      )}
       {presenting !== null && shown.length > 0 && (
-        <PresentMode slides={shown} font={meta.font} start={showStart} onClose={(at, keep) => endShow(slidesRef.current.indexOf(shown[at]), keep)} />
+        <PresentMode slides={shown} font={meta.font} start={showStart} presenter={presenterView} onClose={(at, keep) => endShow(slidesRef.current.indexOf(shown[at]), keep)} />
+      )}
+      {exporting && <PrintDeck slides={shown} font={meta.font} />}
+      {selected && !draw && !grid && presenting === null && (
+        <ObjectBar
+          selected={selected}
+          box={selected === 'main' ? null : (boxesNow().find((b) => b.id === selected) ?? null)}
+          accent={deckInfo.theme?.accent}
+          onPatch={(patch) => selected !== 'main' && patchBox(selected, patch)}
+          onAlign={alignSelected}
+          onForward={() => arrange(1)}
+          onBackward={() => arrange(-1)}
+          onDuplicate={duplicateBox}
+          onDelete={() => selected !== 'main' && deleteBox(selected)}
+        />
       )}
       {gallery && <ThemeGallery current={deckSettings.theme ?? null} fresh={gallery.fresh} onPick={pickTheme} onClose={() => setGallery(null)} />}
     </div>
@@ -608,7 +790,7 @@ function Thumbnails({
           >
             {/* Thumbnails are pictures: clicks select the slide, never edit it. */}
             <div className={cn('pointer-events-none', s.hidden && 'opacity-35')}>
-              <SlideView slide={s} font={font} width={THUMB_W} still />
+              <SlideView slide={s} font={font} width={THUMB_W} still className="slide-thumb" />
             </div>
             {s.hidden && (
               <span className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white" data-testid="hidden-badge">
@@ -687,13 +869,29 @@ function Toolbar({
   onToggleDraw,
   animating,
   onToggleAnimations,
+  undoLabel,
+  redoLabel,
+  onUndo,
+  onRedo,
+  grid,
+  onToggleGrid,
+  onExportPdf,
+  exporting,
 }: {
+  grid: boolean
+  onToggleGrid: () => void
+  onExportPdf: () => void
+  exporting: boolean
+  undoLabel: string | null
+  redoLabel: string | null
+  onUndo: () => void
+  onRedo: () => void
   slide: SlideData
   onAdd: (layout: SlideLayout) => void
   onLayout: (layout: SlideLayout) => void
   onBackground: (bg: SlideBackground) => void
   onApplyBackgroundToAll: () => void
-  onPresent: (fromCurrent: boolean) => void
+  onPresent: (fromCurrent: boolean, presenter?: boolean) => void
   deckTools: React.ReactNode
   objects: React.ReactNode
   masterMode: boolean
@@ -712,6 +910,15 @@ function Toolbar({
 
   return (
     <div className="slide-toolbar relative z-20 flex h-11 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap border-b border-black/[0.07] px-3 dark:border-white/[0.07]">
+      <div className="flex items-center" role="group" aria-label="History">
+        <button type="button" aria-label="Undo" title={undoLabel ? `Undo ${undoLabel} (Ctrl+Z)` : 'Nothing to undo'} disabled={!undoLabel} onClick={onUndo} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10">
+          <Undo2 size={15} />
+        </button>
+        <button type="button" aria-label="Redo" title={redoLabel ? `Redo ${redoLabel} (Ctrl+Y)` : 'Nothing to redo'} disabled={!redoLabel} onClick={onRedo} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10">
+          <Redo2 size={15} />
+        </button>
+      </div>
+      <div className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
       <div className="flex items-center">
         <button type="button" className={cn(btn, 'rounded-r-none pr-2')} onClick={() => onAdd('content')} title="New slide (Enter in the slide list)">
           <Plus size={15} /> New slide
@@ -797,6 +1004,10 @@ function Toolbar({
       <button aria-label="Animations" type="button" className={cn(btn, animating && 'bg-blue-500/15 text-blue-700 dark:text-blue-300')} aria-pressed={animating} onClick={onToggleAnimations} title="Transitions and click animations">
         <Sparkles size={15} className="opacity-70" /> <span className="tb-label">Animations</span>
       </button>
+      <div className="mx-1 h-5 w-px bg-black/10 dark:bg-white/10" />
+      <button aria-label="Grid view" type="button" className={cn(btn, grid && 'bg-blue-500/15 text-blue-700 dark:text-blue-300')} aria-pressed={grid} onClick={onToggleGrid} title="Grid view: all slides, drag to reorder">
+        <LayoutGrid size={15} className="opacity-70" /> <span className="tb-label">Grid</span>
+      </button>
       <div className="flex-1" />
       <div className="relative flex items-center">
         <button
@@ -822,6 +1033,13 @@ function Toolbar({
             </MenuItem>
             <MenuItem onClick={() => (setMenu(null), onPresent(true))}>
               From this slide <kbd className="ml-auto text-[11px] opacity-50">Shift+F5</kbd>
+            </MenuItem>
+            <MenuItem onClick={() => (setMenu(null), onPresent(false, true))}>
+              <MonitorPlay size={14} className="opacity-70" /> Presenter view <kbd className="ml-auto text-[11px] opacity-50">Alt+F5</kbd>
+            </MenuItem>
+            <div className="my-1 border-t border-black/5 dark:border-white/10" />
+            <MenuItem onClick={() => (setMenu(null), onExportPdf())}>
+              <FileDown size={14} className="opacity-70" /> {exporting ? 'Exporting…' : 'Export PDF…'}
             </MenuItem>
           </Menu>
         )}
@@ -992,7 +1210,8 @@ function NotesPanel({ value, onChange }: { value: string; onChange: (v: string) 
             setText(e.target.value)
             onChange(e.target.value)
           }}
-          onKeyDown={(e) => e.stopPropagation()}
+          // Keys stay in the notes (Delete mustn't remove the slide), except F5 to present.
+          onKeyDown={(e) => e.key !== 'F5' && e.stopPropagation()}
           className="block h-24 w-full resize-none bg-transparent px-4 pb-3 text-sm leading-relaxed outline-none"
         />
       )}

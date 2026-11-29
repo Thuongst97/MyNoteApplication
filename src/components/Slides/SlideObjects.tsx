@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
 import { GripVertical } from 'lucide-react'
 import { Editor } from '@/components/Editor/Editor'
 import { InSlideContext } from '@/components/Editor/BlockEditPanel'
-import { MAIN_FRAME, MIN_BOX_H, MIN_BOX_W, SLIDE_H, SLIDE_W, buildSteps, snapBox, type Rect, type SlideBox, type SlideData } from '@/lib/presentation'
+import { MAIN_FRAME, MIN_BOX_H, MIN_BOX_W, MIN_SHAPE, SLIDE_H, SLIDE_W, buildSteps, snapBox, type Rect, type SlideBox, type SlideData } from '@/lib/presentation'
+import { ShapeSvg, shapeInkClass } from './Shape'
 import { cn } from '@/lib/utils'
-import { rectStyle, useAutoFit } from './SlideCanvas'
+import { DeckContext, rectStyle, useAutoFit } from './SlideCanvas'
 import { runInsert } from './InsertMenu'
 import { registerSlideEditor } from './slidesFind'
 
@@ -24,23 +25,31 @@ export interface ActiveEditor {
 
 type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 
-/** A rectangle after dragging `handle` by (dx, dy) slide px; boxes only change width. */
-export function dragRect(start: Rect, handle: Handle, dx: number, dy: number, widthOnly: boolean): Rect {
+/**
+ * A rectangle after dragging `handle` by (dx, dy) slide px; boxes only change width.
+ * `keepRatio` (Shift on a corner) keeps the proportions; `minW` / `minH` are the smallest size.
+ */
+export function dragRect(start: Rect, handle: Handle, dx: number, dy: number, widthOnly: boolean, opts: { keepRatio?: boolean; minW?: number; minH?: number } = {}): Rect {
   if (handle === 'move') return { ...start, x: Math.round(start.x + dx), y: Math.round(start.y + dy) }
+  const minW = opts.minW ?? MIN_BOX_W
+  const minH = opts.minH ?? MIN_BOX_H
   let { x, y, w, h } = start
-  if (handle.includes('e')) w = Math.max(MIN_BOX_W, start.w + dx)
-  if (handle.includes('w')) {
-    w = Math.max(MIN_BOX_W, start.w - dx)
-    x = start.x + start.w - w
-  }
+  if (handle.includes('e')) w = Math.max(minW, start.w + dx)
+  if (handle.includes('w')) w = Math.max(minW, start.w - dx)
   if (!widthOnly) {
-    if (handle.includes('s')) h = Math.max(MIN_BOX_H, start.h + dy)
-    if (handle.includes('n')) {
-      h = Math.max(MIN_BOX_H, start.h - dy)
-      y = start.y + start.h - h
+    if (handle.includes('s')) h = Math.max(minH, start.h + dy)
+    if (handle.includes('n')) h = Math.max(minH, start.h - dy)
+    if (opts.keepRatio && handle.length === 2 && start.h > 0) {
+      const ratio = start.w / start.h
+      // Follow whichever side moved more; the other keeps the proportions.
+      if (Math.abs(w - start.w) / start.w >= Math.abs(h - start.h) / start.h) h = Math.max(minH, w / ratio)
+      else w = Math.max(minW, h * ratio)
     }
   }
-  return { x: Math.round(x), y: Math.round(y), w: Math.round(Math.min(w, SLIDE_W * 1.5)), h: Math.round(h) }
+  w = Math.min(w, SLIDE_W * 1.5)
+  if (handle.includes('w')) x = start.x + start.w - w
+  if (handle.includes('n')) y = start.y + start.h - h
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }
 }
 
 /**
@@ -82,7 +91,7 @@ export function SlideEditSurface({
   /** Every other object's rectangle (for snapping). */
   const othersThan = (id: string): Rect[] => {
     const out: Rect[] = id === 'main' || noMain ? [] : [frame]
-    for (const b of boxes) if (b.id !== id) out.push({ x: b.x, y: b.y, w: b.w, h: boxEls.current.get(b.id)?.offsetHeight ?? MIN_BOX_H })
+    for (const b of boxes) if (b.id !== id) out.push({ x: b.x, y: b.y, w: b.w, h: b.shape ? (b.h ?? MIN_BOX_H) : (boxEls.current.get(b.id)?.offsetHeight ?? MIN_BOX_H) })
     return out
   }
 
@@ -140,14 +149,15 @@ export function SlideEditSurface({
         <ObjectFrame
           key={b.id}
           id={b.id}
-          rect={{ x: b.x, y: b.y, w: b.w, h: 0 }}
-          autoHeight
+          rect={{ x: b.x, y: b.y, w: b.w, h: b.shape ? (b.h ?? MIN_BOX_H) : 0 }}
+          autoHeight={!b.shape}
+          minSize={b.shape ? MIN_SHAPE : undefined}
           selected={selected === b.id}
-          label="Box"
+          label={b.shape ? 'Shape' : 'Box'}
           badge={boxOrder(b.id)}
           elRef={(el) => (el ? boxEls.current.set(b.id, el) : boxEls.current.delete(b.id))}
           onSelect={() => onSelect(b.id)}
-          onCommit={(r) => onBox(b.id, { x: r.x, y: r.y, w: r.w })}
+          onCommit={(r) => onBox(b.id, b.shape ? { x: r.x, y: r.y, w: r.w, h: r.h } : { x: r.x, y: r.y, w: r.w })}
           snapOthers={() => othersThan(b.id)}
           onGuides={setGuides}
         >
@@ -171,6 +181,7 @@ function ObjectFrame({
   id,
   rect,
   autoHeight,
+  minSize,
   selected,
   label,
   badge,
@@ -184,6 +195,8 @@ function ObjectFrame({
   id: string
   rect: Rect
   autoHeight?: boolean
+  /** Smallest width and height (shapes can be small). */
+  minSize?: number
   selected: boolean
   label: string
   badge?: number | null
@@ -212,7 +225,7 @@ function ObjectFrame({
     const sy = e.clientY
     let last = startRect
     const move = (ev: PointerEvent) => {
-      let next = dragRect(startRect, handle, (ev.clientX - sx) / scale, (ev.clientY - sy) / scale, !!autoHeight)
+      let next = dragRect(startRect, handle, (ev.clientX - sx) / scale, (ev.clientY - sy) / scale, !!autoHeight, { keepRatio: ev.shiftKey, minW: minSize, minH: minSize })
       // Snap while moving (hold Alt to place freely).
       if (handle === 'move' && !ev.altKey) {
         const s = snapBox(next, snapOthers())
@@ -364,6 +377,21 @@ function BoxEditor({
   onFocus: () => void
 }) {
   const ready = useEditorTracking(box.id, onActive, onFocus)
+  const deckAccent = useContext(DeckContext)?.theme?.accent
+  if (box.shape) {
+    return (
+      <div className={cn('slide-box slide-shape', shapeInkClass(box, deckAccent))} data-box-id={box.id} data-shape={box.shape}>
+        <ShapeSvg box={box} />
+        {box.shape !== 'line' && (
+          <div className="slide-content slide-box-editing slide-shape-text">
+            <InSlideContext.Provider value>
+              <Editor pageId={pageId} variant="slide" onReady={ready} initialContent={box.content} onChange={(json) => onEdit(box.id, json)} />
+            </InSlideContext.Provider>
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="slide-box" data-box-id={box.id}>
       <div className="slide-content slide-box-editing">

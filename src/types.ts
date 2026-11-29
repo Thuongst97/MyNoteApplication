@@ -126,6 +126,10 @@ export interface ElectronAPI {
     /** Asks where to save the diagram, as PNG (these bytes) or SVG (this markup). */
     save: (svg: string, png: Uint8Array, name: string) => Promise<{ ok: boolean; path?: string }>
   }
+  presentation: {
+    /** Asks where to save, then prints the slides rendered for print (one 16:9 page each) to PDF. */
+    exportPdf: (name: string) => Promise<{ ok: boolean; path?: string }>
+  }
   pageMenu: {
     /** Tells the right-click menu whether it opens on a page (it then offers "Copy page"). */
     setOnPage: (onPage: boolean) => void

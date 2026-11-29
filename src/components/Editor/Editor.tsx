@@ -34,8 +34,40 @@ interface EditorProps {
 
 /** PowerPoint-like prompts in a near-empty slide; elsewhere only on the line with the cursor. */
 const slidePlaceholder: EditorExtensionOptions['placeholder'] = (node, { hasAnchor, doc }) => {
+  // Inside a quote or a column (Quote, Two columns, Comparison layouts).
+  let quote = false
+  let column: PMNode | null = null
+  doc.descendants((n, _pos, parent) => {
+    if (n === node) {
+      quote = parent?.type.name === 'blockquote'
+      return false
+    }
+    if (n.type.name === 'column' && column === null) {
+      let inside = false
+      n.descendants((d) => {
+        if (d === node) inside = true
+        return !inside
+      })
+      if (inside) column = n
+    }
+    return true
+  })
+  if (quote) return 'Click to add quote'
+  if (column) {
+    const col = column as PMNode
+    if (node.type.name === 'heading') return 'Click to add heading'
+    const first = col.firstChild?.type.name === 'heading' ? col.child(1) : col.firstChild
+    const firstPara = first?.type.name === 'paragraph' ? first : (first?.firstChild?.firstChild ?? null)
+    return firstPara === node && !col.textContent.trim() ? 'Click to add text' : hasAnchor ? "Type '/' for blocks" : ''
+  }
   if (node.type.name === 'heading') return Number(node.attrs.level) <= 2 ? 'Click to add title' : `Heading ${node.attrs.level}`
   if (node.type.name !== 'paragraph') return null
+  // The line under a quote: who said it.
+  let afterQuote = false
+  doc.forEach((b, _o, i) => {
+    if (b === node && i > 0 && doc.child(i - 1).type.name === 'blockquote') afterQuote = true
+  })
+  if (afterQuote) return 'Who said it'
   // "Click to add text" on the first body line while the slide has no body text yet.
   let first: PMNode | null = null
   let bodyEmpty = true

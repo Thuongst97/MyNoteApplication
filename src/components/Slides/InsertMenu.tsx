@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Editor as TiptapEditor } from '@tiptap/react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, ChevronDown, Copy, Plus, SquareDashedMousePointer, Trash2, Type } from 'lucide-react'
-import type { AlignHow } from '@/lib/presentation'
+import { ChevronDown, Plus, SquareDashedMousePointer, Type } from 'lucide-react'
+import { SHAPES, type ShapeKind } from '@/lib/presentation'
+import { ShapeIcon } from './Shape'
 import { SLASH_COMMANDS } from '@/components/Editor/slashCommands'
-import { cn } from '@/lib/utils'
 
 /** Things that can be put on a slide as their own box (titles of slash commands). */
 export const INSERTABLE: Array<{ title: string; label?: string; width: number }> = [
@@ -22,15 +22,6 @@ export const INSERTABLE: Array<{ title: string; label?: string; width: number }>
   { title: 'Interactive HTML', width: 640 },
 ]
 
-const ALIGNS: Array<[AlignHow, string, typeof Type]> = [
-  ['left', 'Align left', AlignStartVertical],
-  ['center', 'Align center', AlignCenterVertical],
-  ['right', 'Align right', AlignEndVertical],
-  ['top', 'Align top', AlignStartHorizontal],
-  ['middle', 'Align middle', AlignCenterHorizontal],
-  ['bottom', 'Align bottom', AlignEndHorizontal],
-]
-
 /** Fills a new box's empty editor with the block of a slash command (e.g. a chart). */
 export function runInsert(editor: TiptapEditor, title: string) {
   const item = SLASH_COMMANDS.find((c) => c.title === title)
@@ -47,48 +38,32 @@ export function runInsert(editor: TiptapEditor, title: string) {
   }
 }
 
-/** "Insert" menu (new boxes) and arrange actions for the selected box. */
+/** "Insert" menu: shapes and blocks (each becomes its own box), and "Detach block". */
 export function InsertMenu({
   onInsert,
+  onShape,
   canDetach,
   onDetach,
-  boxSelected,
-  onForward,
-  onBackward,
-  onDuplicateBox,
-  onDeleteBox,
-  canAlign,
-  onAlign,
 }: {
   onInsert: (title: string, width: number) => void
+  onShape: (kind: ShapeKind) => void
   canDetach: boolean
   onDetach: () => void
-  boxSelected: boolean
-  onForward: () => void
-  onBackward: () => void
-  onDuplicateBox: () => void
-  onDeleteBox: () => void
-  canAlign?: boolean
-  onAlign?: (how: AlignHow) => void
 }) {
-  const [alignOpen, setAlignOpen] = useState(false)
-  const alignRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!alignOpen) return
-    const onDown = (e: MouseEvent) => !alignRef.current?.contains(e.target as Node) && setAlignOpen(false)
-    window.addEventListener('mousedown', onDown)
-    return () => window.removeEventListener('mousedown', onDown)
-  }, [alignOpen])
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
     window.addEventListener('mousedown', onDown)
-    return () => window.removeEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
   const btn = 'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm hover:bg-black/5 disabled:opacity-35 dark:hover:bg-white/10'
-  const icon = 'flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/5 disabled:opacity-35 dark:hover:bg-white/10'
 
   return (
     <>
@@ -97,29 +72,53 @@ export function InsertMenu({
           <Plus size={15} className="opacity-70" /> <span className="tb-label">Insert</span> <ChevronDown size={13} className="opacity-60" />
         </button>
         {open && (
-          <div role="menu" className="absolute left-0 top-full z-50 mt-1 grid w-[372px] animate-pop-in grid-cols-2 gap-0.5 rounded-lg border border-black/10 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#252525]">
-            {INSERTABLE.map((it) => {
-              const cmd = SLASH_COMMANDS.find((c) => c.title === it.title)
-              const Icon = it.title === 'Text' ? Type : (cmd?.icon ?? Type)
-              return (
+          <div role="menu" aria-label="Insert" className="absolute left-0 top-full z-50 mt-1 w-[372px] animate-pop-in rounded-lg border border-black/10 bg-white p-1.5 shadow-lg dark:border-white/10 dark:bg-[#252525]">
+            <div className="px-1.5 pb-1 pt-0.5 text-[11px] font-medium uppercase tracking-wide opacity-50">Shapes</div>
+            <div className="grid grid-cols-5 gap-0.5" role="group" aria-label="Shapes">
+              {SHAPES.map((sh) => (
                 <button
-                  key={it.title}
+                  key={sh.id}
                   type="button"
                   role="menuitem"
+                  title={sh.label}
+                  aria-label={sh.label}
                   onClick={() => {
                     setOpen(false)
-                    onInsert(it.title, it.width)
+                    onShape(sh.id)
                   }}
-                  className="flex h-8 items-center gap-2 rounded-md px-2 whitespace-nowrap text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                  className="flex h-10 items-center justify-center rounded-md text-[#2383e2] hover:bg-black/5 dark:text-[#6aa7ec] dark:hover:bg-white/10"
                 >
-                  <Icon size={15} className="shrink-0 opacity-70" /> {it.label ?? it.title}
+                  <ShapeIcon kind={sh.id} />
                 </button>
-              )
-            })}
+              ))}
+            </div>
+            <div className="mx-1 my-1.5 border-t border-black/5 dark:border-white/10" />
+            <div className="px-1.5 pb-1 text-[11px] font-medium uppercase tracking-wide opacity-50">Blocks</div>
+            <div className="grid grid-cols-2 gap-0.5">
+              {INSERTABLE.map((it) => {
+                const cmd = SLASH_COMMANDS.find((c) => c.title === it.title)
+                const Icon = it.title === 'Text' ? Type : (cmd?.icon ?? Type)
+                return (
+                  <button
+                    key={it.title}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false)
+                      onInsert(it.title, it.width)
+                    }}
+                    className="flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <Icon size={15} className="shrink-0 opacity-70" /> {it.label ?? it.title}
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
       </div>
-      <button aria-label="Detach block"
+      <button
+        aria-label="Detach block"
         type="button"
         className={btn}
         disabled={!canDetach}
@@ -129,50 +128,6 @@ export function InsertMenu({
       >
         <SquareDashedMousePointer size={15} className="opacity-70" /> <span className="tb-label">Detach block</span>
       </button>
-      {canAlign && onAlign && (
-        <div ref={alignRef} className="relative">
-          <button type="button" className={icon} title="Align on slide" aria-label="Align on slide" aria-expanded={alignOpen} onMouseDown={(e) => e.preventDefault()} onClick={() => setAlignOpen((o) => !o)}>
-            <AlignCenterVertical size={15} />
-          </button>
-          {alignOpen && (
-            <div role="menu" aria-label="Align" className="absolute left-0 top-full z-50 mt-1 grid w-[200px] animate-pop-in grid-cols-3 gap-0.5 rounded-lg border border-black/10 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#252525]">
-              {ALIGNS.map(([how, label, Icon]) => (
-                <button
-                  key={how}
-                  type="button"
-                  role="menuitem"
-                  title={label}
-                  aria-label={label}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onAlign(how)
-                    setAlignOpen(false)
-                  }}
-                  className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] hover:bg-black/5 dark:hover:bg-white/10"
-                >
-                  <Icon size={16} /> {label.replace('Align ', '')}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {boxSelected && (
-        <div className="flex items-center" role="group" aria-label="Arrange box">
-          <button type="button" className={icon} title="Bring forward" aria-label="Bring forward" onClick={onForward}>
-            <ArrowUpToLine size={15} />
-          </button>
-          <button type="button" className={icon} title="Send backward" aria-label="Send backward" onClick={onBackward}>
-            <ArrowDownToLine size={15} />
-          </button>
-          <button type="button" className={icon} title="Duplicate box" aria-label="Duplicate box" onClick={onDuplicateBox}>
-            <Copy size={15} />
-          </button>
-          <button type="button" className={cn(icon, 'hover:text-red-600')} title="Delete box (Delete)" aria-label="Delete box" onClick={onDeleteBox}>
-            <Trash2 size={15} />
-          </button>
-        </div>
-      )}
     </>
   )
 }

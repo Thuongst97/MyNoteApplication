@@ -5,7 +5,7 @@ import { slideTheme, type ThemeId } from './slideThemes'
  * Presentation pages (PowerPoint-like): a list of slides, each a small rich-text document
  * (all the editor's blocks work on a slide) with a layout and a background.
  */
-export type SlideLayout = 'title' | 'content' | 'blank'
+export type SlideLayout = 'title' | 'content' | 'blank' | 'section' | 'two' | 'compare' | 'quote' | 'number'
 export type SlideBackground = 'default' | 'white' | 'sand' | 'blue' | 'green' | 'purple' | 'pink' | 'navy' | 'charcoal'
 
 export type SlideTransition = 'none' | 'fade' | 'push' | 'wipe' | 'zoom'
@@ -44,7 +44,38 @@ export interface SlideBox {
   y: number
   w: number
   content: JSONContent
+  /** A shape drawn behind the box's text (the box then has a fixed height `h`). */
+  shape?: ShapeKind
+  /** Height of a shape (other boxes follow their content). */
+  h?: number
+  /** Shape fill: 'accent' (the theme's), 'none' or a #rrggbb colour (default accent). */
+  fill?: string
+  /** Shape outline colour: 'accent', 'none' or #rrggbb (default none). */
+  stroke?: string
+  /** Outline width in slide px (default 3 when there is an outline). */
+  strokeWidth?: number
 }
+
+export type ShapeKind = 'rect' | 'rounded' | 'ellipse' | 'triangle' | 'diamond' | 'arrow' | 'chevron' | 'star' | 'speech' | 'line'
+
+export const SHAPES: Array<{ id: ShapeKind; label: string; w: number; h: number }> = [
+  { id: 'rect', label: 'Rectangle', w: 320, h: 200 },
+  { id: 'rounded', label: 'Rounded rectangle', w: 320, h: 200 },
+  { id: 'ellipse', label: 'Ellipse', w: 260, h: 260 },
+  { id: 'triangle', label: 'Triangle', w: 260, h: 230 },
+  { id: 'diamond', label: 'Diamond', w: 260, h: 260 },
+  { id: 'arrow', label: 'Arrow', w: 320, h: 160 },
+  { id: 'chevron', label: 'Chevron', w: 300, h: 160 },
+  { id: 'star', label: 'Star', w: 260, h: 250 },
+  { id: 'speech', label: 'Speech bubble', w: 340, h: 220 },
+  { id: 'line', label: 'Line', w: 360, h: 24 },
+]
+const SHAPE_IDS = new Set<string>(SHAPES.map((s) => s.id))
+
+/** Fill and outline colours offered for shapes (besides the theme accent and none). */
+export const SHAPE_COLORS = ['#2383e2', '#0f9d58', '#f59e0b', '#e03e3e', '#9333ea', '#ec4899', '#14b8a6', '#1f2937', '#9ca3af', '#ffffff']
+export const OUTLINE_WIDTHS = [2, 4, 8]
+export const MIN_SHAPE = 16
 
 export const SLIDE_W = 1280
 export const SLIDE_H = 720
@@ -115,8 +146,14 @@ export interface PresentationContent {
 export const LAYOUTS: Array<{ id: SlideLayout; label: string }> = [
   { id: 'title', label: 'Title slide' },
   { id: 'content', label: 'Title & content' },
+  { id: 'section', label: 'Section header' },
+  { id: 'two', label: 'Two columns' },
+  { id: 'compare', label: 'Comparison' },
+  { id: 'quote', label: 'Quote' },
+  { id: 'number', label: 'Big number' },
   { id: 'blank', label: 'Blank' },
 ]
+const LAYOUT_IDS = new Set<string>(LAYOUTS.map((l) => l.id))
 
 /** Slide backgrounds; `dark` ones use light text. */
 export const SLIDE_BACKGROUNDS: Record<SlideBackground, { label: string; color: string | null; dark?: boolean }> = {
@@ -159,15 +196,38 @@ const rid = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(3
 const heading = (level: number, text: string): JSONContent => ({ type: 'heading', attrs: { level }, content: text ? [{ type: 'text', text }] : [] })
 const paragraph = (text = ''): JSONContent => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
 
+const bullets = (): JSONContent => ({ type: 'bulletList', content: [{ type: 'listItem', content: [paragraph()] }] })
+const columns = (...cols: JSONContent[][]): JSONContent => ({ type: 'columns', content: cols.map((c) => ({ type: 'column', content: c })) })
+
+/** Starter blocks of a layout. */
+export function layoutContent(layout: SlideLayout, title = ''): JSONContent {
+  switch (layout) {
+    case 'title':
+    case 'section':
+      return { type: 'doc', content: [heading(1, title), paragraph()] }
+    case 'content':
+      return { type: 'doc', content: [heading(2, title), bullets()] }
+    case 'two':
+      return { type: 'doc', content: [heading(2, title), columns([bullets()], [bullets()])] }
+    case 'compare':
+      return { type: 'doc', content: [heading(2, title), columns([heading(3, ''), bullets()], [heading(3, ''), bullets()])] }
+    case 'quote':
+      return { type: 'doc', content: [{ type: 'blockquote', content: [paragraph()] }, paragraph()] }
+    case 'number':
+      return { type: 'doc', content: [heading(1, title), paragraph()] }
+    default:
+      return { type: 'doc', content: [paragraph()] }
+  }
+}
+
 /** A new slide with starter content for its layout. */
 export function newSlide(layout: SlideLayout = 'content', title = ''): SlideData {
-  const content: JSONContent =
-    layout === 'title'
-      ? { type: 'doc', content: [heading(1, title), paragraph()] }
-      : layout === 'content'
-        ? { type: 'doc', content: [heading(2, title), { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph()] }] }] }
-        : { type: 'doc', content: [paragraph()] }
-  return { id: rid(), layout, background: 'default', content }
+  return { id: rid(), layout, background: 'default', content: layoutContent(layout, title) }
+}
+
+/** Is the slide's text still only the starter blocks (nothing typed)? Then a new layout replaces them. */
+export function isUntouched(slide: Pick<SlideData, 'content'>): boolean {
+  return !textOf(slide.content).trim() && !JSON.stringify(slide.content).match(/"type":"(image|chart|codeBlock|table|mermaid|plantuml|drawing|mindmap|equation|htmlBlock|callout)"/)
 }
 
 /** A new presentation: a title slide and one content slide. */
@@ -186,7 +246,7 @@ export function normalizePresentation(raw: unknown): PresentationContent {
     let id = typeof s.id === 'string' && ID.test(s.id) ? s.id : rid()
     if (seen.has(id)) id = rid()
     seen.add(id)
-    const layout: SlideLayout = s.layout === 'title' || s.layout === 'blank' ? s.layout : 'content'
+    const layout: SlideLayout = typeof s.layout === 'string' && LAYOUT_IDS.has(s.layout) ? s.layout : 'content'
     const background: SlideBackground = typeof s.background === 'string' && s.background in SLIDE_BACKGROUNDS ? (s.background as SlideBackground) : 'default'
     const content: JSONContent = s.content && typeof s.content === 'object' && (s.content as JSONContent).type === 'doc' ? (s.content as JSONContent) : { type: 'doc', content: [paragraph()] }
     const slide: SlideData = { id, layout, background, content }
@@ -423,7 +483,18 @@ function normalizeBoxes(raw: unknown, seen: Set<string>): SlideBox[] {
     if (seen.has(id)) id = rid()
     seen.add(id)
     const content = b.content && typeof b.content === 'object' && (b.content as JSONContent).type === 'doc' ? (b.content as JSONContent) : { type: 'doc', content: [paragraph()] }
-    out.push({ id, x: rect.x, y: rect.y, w: rect.w, content })
+    const box: SlideBox = { id, x: rect.x, y: rect.y, w: rect.w, content }
+    if (typeof b.shape === 'string' && SHAPE_IDS.has(b.shape)) {
+      box.shape = b.shape
+      box.h = clampNum(b.h, MIN_SHAPE, SLIDE_H * 1.5) ?? 200
+      const fill = shapeColor(b.fill)
+      if (fill && fill !== 'accent') box.fill = fill
+      const stroke = shapeColor(b.stroke)
+      if (stroke && stroke !== 'none') box.stroke = stroke
+      const sw = clampNum(b.strokeWidth, 1, 24)
+      if (sw !== null && box.stroke) box.strokeWidth = sw
+    }
+    out.push(box)
     if (out.length >= MAX_BOXES) break
   }
   return out
@@ -530,4 +601,139 @@ export function normalizeMaster(raw: unknown, seen: Set<string> = new Set()): Sl
 export function masterShown(master: SlideMaster | null | undefined, slide: Pick<SlideData, 'layout' | 'hideMaster'>): boolean {
   if (!master?.boxes?.length || slide.hideMaster) return false
   return slide.layout !== 'title' || master.onTitle === true
+}
+
+/** A valid shape colour ('accent', 'none' or #rrggbb), or null. */
+export function shapeColor(v: unknown): string | null {
+  if (v === 'accent' || v === 'none') return v
+  return typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : null
+}
+
+/** A new shape box (centred unless placed). */
+export function newShape(kind: ShapeKind, at: Partial<Pick<SlideBox, 'x' | 'y'>> = {}): SlideBox {
+  const def = SHAPES.find((s) => s.id === kind) ?? SHAPES[0]
+  return {
+    id: rid(),
+    shape: def.id,
+    x: at.x ?? Math.round((SLIDE_W - def.w) / 2),
+    y: at.y ?? Math.round((SLIDE_H - def.h) / 2),
+    w: def.w,
+    h: def.h,
+    ...(def.id === 'line' && { stroke: 'accent', strokeWidth: 4, fill: 'none' }),
+    content: { type: 'doc', content: [paragraph()] },
+  }
+}
+
+/** Is a #rrggbb colour dark (white text reads better on it)? */
+export function isDarkColor(hex: string): boolean {
+  if (!HEX.test(hex)) return false
+  const n = parseInt(hex.slice(1), 16)
+  const lin = (c: number) => {
+    const v = c / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+  return L < 0.4
+}
+
+/**
+ * SVG path of a shape drawn in a w×h box, inset by half the outline width so the outline
+ * stays inside the box.
+ */
+export function shapePath(kind: ShapeKind, w: number, h: number, inset = 0): string {
+  const i = inset
+  const L = i, T = i, R = w - i, B = h - i
+  const W = R - L, H = B - T
+  const cx = L + W / 2, cy = T + H / 2
+  const r = (n: number) => Math.round(n * 10) / 10
+  const poly = (pts: Array<[number, number]>) => 'M' + pts.map(([x, y]) => `${r(x)} ${r(y)}`).join(' L') + ' Z'
+  switch (kind) {
+    case 'rect':
+      return poly([[L, T], [R, T], [R, B], [L, B]])
+    case 'rounded': {
+      const k = Math.min(W, H) * 0.18
+      return `M${r(L + k)} ${r(T)} H${r(R - k)} Q${r(R)} ${r(T)} ${r(R)} ${r(T + k)} V${r(B - k)} Q${r(R)} ${r(B)} ${r(R - k)} ${r(B)} H${r(L + k)} Q${r(L)} ${r(B)} ${r(L)} ${r(B - k)} V${r(T + k)} Q${r(L)} ${r(T)} ${r(L + k)} ${r(T)} Z`
+    }
+    case 'ellipse':
+      return `M${r(L)} ${r(cy)} A${r(W / 2)} ${r(H / 2)} 0 1 0 ${r(R)} ${r(cy)} A${r(W / 2)} ${r(H / 2)} 0 1 0 ${r(L)} ${r(cy)} Z`
+    case 'triangle':
+      return poly([[cx, T], [R, B], [L, B]])
+    case 'diamond':
+      return poly([[cx, T], [R, cy], [cx, B], [L, cy]])
+    case 'arrow': {
+      const head = Math.min(W * 0.4, H * 0.9)
+      return poly([[L, T + H * 0.28], [R - head, T + H * 0.28], [R - head, T], [R, cy], [R - head, B], [R - head, B - H * 0.28], [L, B - H * 0.28]])
+    }
+    case 'chevron': {
+      const d = Math.min(W * 0.35, H * 0.5)
+      return poly([[L, T], [R - d, T], [R, cy], [R - d, B], [L, B], [L + d, cy]])
+    }
+    case 'star': {
+      const pts: Array<[number, number]> = []
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 5
+        const f = k % 2 ? 0.42 : 1
+        pts.push([cx + (Math.cos(a) * W * f) / 2, T + H * 0.53 + (Math.sin(a) * H * f) / 1.9])
+      }
+      return poly(pts)
+    }
+    case 'speech': {
+      const k = Math.min(W, H * 0.8) * 0.16
+      const b = T + H * 0.78
+      return `M${r(L + k)} ${r(T)} H${r(R - k)} Q${r(R)} ${r(T)} ${r(R)} ${r(T + k)} V${r(b - k)} Q${r(R)} ${r(b)} ${r(R - k)} ${r(b)} H${r(L + W * 0.38)} L${r(L + W * 0.2)} ${r(B)} L${r(L + W * 0.24)} ${r(b)} H${r(L + k)} Q${r(L)} ${r(b)} ${r(L)} ${r(b - k)} V${r(T + k)} Q${r(L)} ${r(T)} ${r(L + k)} ${r(T)} Z`
+    }
+    case 'line':
+      return `M${r(L)} ${r(cy)} L${r(R)} ${r(cy)}`
+  }
+}
+
+/** Snapshot of everything undo can bring back. */
+export interface DeckSnapshot {
+  slides: SlideData[]
+  deck: Pick<PresentationContent, 'theme' | 'footer' | 'master'>
+  currentId: string | null
+  label: string
+}
+
+/**
+ * Undo / redo history of deck actions (snapshots, newest last). `record` is called with the
+ * state BEFORE a change. Repeated moves (nudging with the arrow keys) within `mergeMs` merge
+ * into one step; other actions are always their own step.
+ */
+export class DeckHistory {
+  private past: DeckSnapshot[] = []
+  private future: DeckSnapshot[] = []
+  private lastAt = 0
+  private lastLabel = ''
+  constructor(private limit = 100, private mergeMs = 600) {}
+  record(before: DeckSnapshot, now = Date.now()) {
+    const merge = before.label === 'move' && before.label === this.lastLabel && now - this.lastAt < this.mergeMs && this.past.length > 0
+    this.lastAt = now
+    this.lastLabel = before.label
+    this.future = []
+    if (merge) return
+    this.past.push(before)
+    if (this.past.length > this.limit) this.past.shift()
+  }
+  /** Goes one step back: returns the state to show (and remembers `current` for redo). */
+  undo(current: DeckSnapshot): DeckSnapshot | null {
+    const prev = this.past.pop()
+    if (!prev) return null
+    this.future.push({ ...current, label: prev.label })
+    this.lastLabel = ''
+    return prev
+  }
+  redo(current: DeckSnapshot): DeckSnapshot | null {
+    const next = this.future.pop()
+    if (!next) return null
+    this.past.push({ ...current, label: next.label })
+    this.lastLabel = ''
+    return next
+  }
+  get undoLabel(): string | null {
+    return this.past[this.past.length - 1]?.label ?? null
+  }
+  get redoLabel(): string | null {
+    return this.future[this.future.length - 1]?.label ?? null
+  }
 }
