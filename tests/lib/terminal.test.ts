@@ -7,6 +7,8 @@ describe('terminal helpers', () => {
     expect(shellsFor('darwin')[0]).toBe('zsh')
     expect(shellsFor('linux')[0]).toBe('bash')
     expect(shellsFor('win32')).toContain('cmd')
+    expect(shellsFor('win32')).toContain('bat')
+    expect(shellsFor('darwin')).not.toContain('bat')
     expect(shellsFor('linux')).not.toContain('cmd')
   })
 
@@ -61,5 +63,16 @@ describe('terminal helpers', () => {
     expect(formatDuration(1234)).toBe('1.2 s')
     expect(formatDuration(42_000)).toBe('42 s')
     expect(formatDuration(125_000)).toBe('2 min 5 s')
+  })
+})
+
+describe('batch scripts', () => {
+  it('file text: Windows line ends and @echo off unless the script sets echo', async () => {
+    const { batchFileText, shellInvocation, commandPlaceholder } = await import('@/lib/terminal')
+    expect(batchFileText('dir\necho done')).toBe('@echo off\r\ndir\r\necho done\r\n')
+    expect(batchFileText('\n@ECHO ON\ndir')).toBe('\r\n@ECHO ON\r\ndir\r\n')
+    expect(batchFileText('a\r\nb')).toBe('@echo off\r\na\r\nb\r\n')
+    expect(shellInvocation('bat', 'x', 'win32', 'C:\\T\\script.bat')).toEqual({ file: 'cmd.exe', args: ['/d', '/s', '/c', '"chcp 65001>nul & call "C:\\T\\script.bat""'], verbatim: true })
+    expect(commandPlaceholder('bat')).toContain('%%f')
   })
 })

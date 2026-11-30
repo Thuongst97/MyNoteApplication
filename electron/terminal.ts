@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MAX_COMMAND, isShell, shellInvocation, shellsFor, type TerminalExit, type TerminalStream } from '../src/lib/terminal'
+import { MAX_COMMAND, batchFileText, isShell, shellInvocation, shellsFor, type TerminalExit, type TerminalStream } from '../src/lib/terminal'
 
 /** A run's output beyond this is dropped (with a note): a runaway command can't flood the app. */
 const MAX_RUN_OUTPUT = 5_000_000
@@ -55,7 +55,24 @@ export class TerminalRunner {
     const cwd = resolveCwd(r.cwd)
     if (typeof cwd !== 'string') return cwd
 
-    const { file, args, verbatim } = shellInvocation(r.shell, command, this.platform)
+    // Batch scripts are saved in a private temporary folder, run, then deleted.
+    let scriptDir: string | null = null
+    let scriptFile: string | undefined
+    const cleanup = () => {
+      if (scriptDir) fs.rmSync(scriptDir, { recursive: true, force: true })
+      scriptDir = null
+    }
+    if (r.shell === 'bat') {
+      try {
+        scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), 'premiumnote-'))
+        scriptFile = path.join(scriptDir, 'script.bat')
+        fs.writeFileSync(scriptFile, batchFileText(command), { encoding: 'utf8', mode: 0o600 })
+      } catch (err) {
+        cleanup()
+        return { error: `Could not save the batch script: ${(err as Error).message}` }
+      }
+    }
+    const { file, args, verbatim } = shellInvocation(r.shell, command, this.platform, scriptFile)
     let child: ChildProcess
     try {
       child = this.spawnFn(file, args, {
@@ -69,6 +86,7 @@ export class TerminalRunner {
         detached: this.platform !== 'win32',
       })
     } catch (err) {
+      cleanup()
       return { error: `Could not start ${file}: ${(err as Error).message}` }
     }
     this.runs.set(runId, child)
@@ -91,6 +109,7 @@ export class TerminalRunner {
     const finish = (exit: Omit<TerminalExit, 'runId'>) => {
       if (done) return
       done = true
+      cleanup()
       this.runs.delete(runId)
       const wasStopped = this.stopped.delete(runId)
       this.sink.exit({ runId, ...exit, ...(wasStopped && !exit.error && { signal: exit.signal ?? 'SIGTERM' }) })

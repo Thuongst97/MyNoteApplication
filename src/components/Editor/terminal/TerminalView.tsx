@@ -4,7 +4,7 @@ import { Check, Copy, Eraser, FolderOpen, Play, ShieldAlert, Square, SquareTermi
 import { api } from '@/lib/api'
 import { DraftCode, DraftInput } from '@/components/ui/DraftInput'
 import { cn } from '@/lib/utils'
-import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
+import { SHELLS, commandPlaceholder, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
 import { RunOutput, statusFromExitCode, useCommandRun } from './useCommandRun'
 
 
@@ -134,7 +134,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
           rows={lines}
           aria-label="Command"
           lineNumbers
-          placeholder={shell === 'cmd' ? 'dir' : shell.startsWith('p') && shell !== 'pwsh' ? 'Get-ChildItem' : 'ls -la'}
+          placeholder={commandPlaceholder(shell)}
           onValue={(t) => updateAttributes({ command: t, trusted: true })}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

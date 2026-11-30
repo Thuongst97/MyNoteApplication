@@ -238,7 +238,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Terminal',
     description: 'Note a command, press Run, and see its output here.',
     icon: SquareTerminal,
-    keywords: ['terminal', 'shell', 'command', 'cli', 'console', 'run', 'bash', 'zsh', 'cmd', 'script', 'powershell', 'ps'],
+    keywords: ['terminal', 'shell', 'command', 'cli', 'console', 'run', 'bash', 'zsh', 'cmd', 'bat', 'batch', 'script', 'powershell', 'ps'],
     run: (e, r) => e.chain().focus().deleteRange(r).insertTerminal().run(),
   },
   {

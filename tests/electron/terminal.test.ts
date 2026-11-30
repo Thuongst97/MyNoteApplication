@@ -117,6 +117,39 @@ describe('terminal runner checks every request', () => {
     expect(data.length).toBe(6)
   })
 
+  it('batch scripts run as a real .bat file in a private temp folder, deleted after the run', () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 7 })
+    const spawnFn = vi.fn((..._args: unknown[]) => child)
+    const r = new TerminalRunner({ data: () => {}, exit: () => {} }, 'win32', spawnFn as never)
+    const script = 'setlocal enabledelayedexpansion\nfor %%f in (a b) do (\n  set X=%%f\n  echo !X!\n)\ngoto :end\n:end'
+    expect(r.run({ runId: 'b', command: script, shell: 'bat', cwd: '' })).toEqual({ ok: true })
+    const [file, args, opts] = spawnFn.mock.calls[0] as [string, string[], { windowsVerbatimArguments: boolean }]
+    expect(file).toBe('cmd.exe')
+    expect(opts.windowsVerbatimArguments).toBe(true)
+    const bat = /call "([^"]+)"/.exec(args.at(-1)!)![1]
+    expect(path.basename(bat)).toBe('script.bat')
+    expect(path.dirname(path.dirname(bat))).toBe(os.tmpdir())
+    // Written as typed (Windows line ends), with @echo off first.
+    expect(fs.readFileSync(bat, 'utf8')).toBe('@echo off\r\n' + script.replace(/\n/g, '\r\n') + '\r\n')
+    child.emit('close', 0, null)
+    expect(fs.existsSync(path.dirname(bat))).toBe(false)
+  })
+
+  it('a batch script that fails to start leaves no file behind', () => {
+    const before = fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('premiumnote-')).length
+    const spawnFn = vi.fn(() => {
+      throw new Error('nope')
+    })
+    const r = new TerminalRunner({ data: () => {}, exit: () => {} }, 'win32', spawnFn as never)
+    expect(r.run({ runId: 'f', command: 'echo hi', shell: 'bat', cwd: '' })).toMatchObject({ error: expect.stringMatching(/nope/) })
+    expect(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('premiumnote-')).length).toBe(before)
+  })
+
+  it('batch scripts are Windows only', () => {
+    const r = new TerminalRunner({ data: () => {}, exit: () => {} }, 'linux', vi.fn() as never)
+    expect(r.run({ runId: 'x', command: 'echo hi', shell: 'bat', cwd: '' })).toMatchObject({ error: expect.stringMatching(/not available/) })
+  })
+
   it('on Windows, Stop ends the whole process tree', () => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 4242 })
     const spawnFn = vi.fn((..._args: unknown[]) => child)
@@ -126,4 +159,34 @@ describe('terminal runner checks every request', () => {
     r.kill('w')
     expect(spawnFn).toHaveBeenLastCalledWith('taskkill', ['/pid', '4242', '/T', '/F'], expect.anything())
   })
+})
+
+describe.runIf(process.platform === 'win32')('batch scripts (real cmd.exe)', () => {
+  it('labels, goto, %%f loops, delayed expansion, UTF-8 and the exit code all work', async () => {
+    const c = collect()
+    const r = new TerminalRunner(c.sink, 'win32')
+    const script = [
+      'setlocal enabledelayedexpansion',
+      'set N=0',
+      'for %%f in (alpha beta) do (',
+      '  set /a N+=1',
+      '  echo item !N!: %%f',
+      ')',
+      'goto :skip',
+      'echo never',
+      ':skip',
+      'echo Xin chào ✓',
+      'exit /b 3',
+    ].join('\n')
+    expect(r.run({ runId: 'bat1', command: script, shell: 'bat', cwd: '' })).toEqual({ ok: true })
+    const exit = await c.done
+    const out = text(c.out, 'stdout')
+    expect(out).toContain('item 1: alpha')
+    expect(out).toContain('item 2: beta')
+    expect(out).not.toContain('never')
+    expect(out).not.toContain('setlocal') // @echo off: commands aren't echoed
+    expect(out).toContain('Xin chào ✓')
+    expect(exit.code).toBe(3)
+    expect(fs.readdirSync(os.tmpdir()).some((f) => f.startsWith('premiumnote-') && fs.existsSync(path.join(os.tmpdir(), f, 'script.bat')))).toBe(false)
+  }, 20_000)
 })

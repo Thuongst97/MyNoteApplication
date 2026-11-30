@@ -11,7 +11,7 @@ import { api } from '@/lib/api'
 import { DraftCode, DraftInput } from '@/components/ui/DraftInput'
 import { cn } from '@/lib/utils'
 import { ICON_COLORS } from '@/lib/techIcons'
-import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
+import { SHELLS, commandPlaceholder, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
 import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, dropIndex, moveButtonTo, newButton, normalizeResults, type ButtonResult, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
@@ -538,7 +538,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
               rows={Math.min(10, Math.max(2, sel.command.split('\n').length))}
               aria-label="Button command"
               lineNumbers
-              placeholder={shellOf(sel) === 'cmd' ? 'dir' : shellOf(sel).startsWith('p') && shellOf(sel) !== 'pwsh' ? 'Get-ChildItem' : 'ls -la'}
+              placeholder={commandPlaceholder(shellOf(sel))}
               onValue={(t) => patch(sel.id, { command: t })}
               onKeyDown={(e) => e.stopPropagation()}
               wrapperClassName="terminal-command"
