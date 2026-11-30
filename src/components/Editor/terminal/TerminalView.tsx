@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { Check, Copy, Eraser, FolderOpen, Play, ShieldAlert, Square, SquareTerminal, X } from 'lucide-react'
-import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { api } from '@/lib/api'
+import { DraftCode, DraftInput } from '@/components/ui/DraftInput'
 import { cn } from '@/lib/utils'
 import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
 import { RunOutput, statusFromExitCode, useCommandRun } from './useCommandRun'
@@ -79,11 +79,11 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
         </select>
         <label className="flex min-w-[120px] flex-1 items-center gap-1 rounded px-1 py-0.5 hover:bg-black/5 dark:hover:bg-white/10" title={homeFolderHint(platform)}>
           <FolderOpen size={12} className="shrink-0 opacity-50" />
-          <input
+          <DraftInput
             aria-label="Run in folder"
             value={cwd}
             readOnly={!editable}
-            onChange={(e) => updateAttributes({ cwd: e.target.value })}
+            onValue={(t) => updateAttributes({ cwd: t })}
             placeholder="Run at folder (empty: home folder)"
             title={homeFolderHint(platform)}
             spellCheck={false}
@@ -126,7 +126,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
       </div>
 
       <div contentEditable={false} className="flex gap-2 px-3 py-2">
-        <HighlightedTextarea
+        <DraftCode
           ref={textRef}
           language={SHELLS[shell].language}
           value={command}
@@ -135,7 +135,7 @@ export function TerminalView({ node, updateAttributes, editor, selected }: NodeV
           aria-label="Command"
           lineNumbers
           placeholder={shell === 'cmd' ? 'dir' : shell.startsWith('p') && shell !== 'pwsh' ? 'Get-ChildItem' : 'ls -la'}
-          onChange={(e) => updateAttributes({ command: e.target.value, trusted: true })}
+          onValue={(t) => updateAttributes({ command: t, trusted: true })}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault()

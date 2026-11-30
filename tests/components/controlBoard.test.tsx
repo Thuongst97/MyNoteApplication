@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { ControlBoardNode } from '@/components/Editor/controlBoard/ControlBoardNode'
 import { splitKeys } from '@/components/Editor/controlBoard/ControlBoardView'
 import { filterSlashCommands } from '@/components/Editor/slashCommands'
-import { clampSize, normalizeButton, normalizeButtons, newButton, MAX_BUTTONS } from '@/lib/controlBoard'
+import { clampSize, dropIndex, moveButtonTo, normalizeButton, normalizeButtons, newButton, MAX_BUTTONS } from '@/lib/controlBoard'
 import { docToMarkdown } from '@/lib/toMarkdown'
 import { docToText } from '@/lib/docText'
 import { untrustScripts } from '@/lib/untrust'
@@ -268,6 +268,63 @@ describe('control board: edit', () => {
     expect(attrs().buttons.map((b: { label: string }) => b.label)).toEqual(['B', 'A'])
     press('Done')
     expect(screen.queryByLabelText('Board button style')).toBeNull()
+  })
+})
+
+describe('control board: arranging buttons', () => {
+  const ids = (l: Array<{ id: string }>) => l.map((b) => b.id).join('')
+  it('moveButtonTo and dropIndex', () => {
+    const l = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]
+    expect(ids(moveButtonTo(l, 'a', 2))).toBe('bcad')
+    expect(ids(moveButtonTo(l, 'd', 0))).toBe('dabc')
+    expect(ids(moveButtonTo(l, 'x', 0))).toBe('abcd')
+    // Two rows of two 100×50 slots: a b / c d.
+    const rects = [
+      { left: 0, top: 0, width: 100, height: 50 },
+      { left: 110, top: 0, width: 100, height: 50 },
+      { left: 0, top: 60, width: 100, height: 50 },
+      { left: 110, top: 60, width: 100, height: 50 },
+    ]
+    expect(dropIndex(rects, 190, 20, 0)).toBe(1) // a dropped on b's right half → after b
+    expect(dropIndex(rects, 120, 20, 0)).toBe(0) // on b's left half → stays first
+    expect(dropIndex(rects, 10, 80, 3)).toBe(2) // d onto c's left half → before c
+    expect(dropIndex(rects, 200, 80, 0)).toBe(3) // a to the very end
+  })
+
+  function slotRects() {
+    // jsdom has no layout: give the slots a row of 100 px wide boxes.
+    document.querySelectorAll<HTMLElement>('.cb-grid > .cb-slot').forEach((el, i) => {
+      el.getBoundingClientRect = () => ({ left: i * 110, top: 0, width: 100, height: 50, right: i * 110 + 100, bottom: 50, x: i * 110, y: 0, toJSON: () => ({}) }) as DOMRect
+    })
+  }
+  const slot = (id: string) => document.querySelector(`[data-board-button="${id}"]`)!.closest('.cb-slot')!
+
+  it('drag a button to a new place in edit mode (a click still selects)', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B'), btn('c', 'C')] }} />)
+    press('Edit board')
+    slotRects()
+    fireEvent.pointerDown(slot('a'), { button: 0, clientX: 50, clientY: 25 })
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 25 })
+    await waitFor(() => expect(slot('a')).toHaveClass('cb-slot-dragged'))
+    expect(slot('c')).toHaveClass('cb-drop-after')
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 25 })
+    expect(ids(attrs().buttons)).toBe('bca')
+    // A plain click (no movement) doesn't move anything.
+    fireEvent.pointerDown(slot('b'), { button: 0, clientX: 160, clientY: 25 })
+    fireEvent.pointerUp(window, { clientX: 161, clientY: 25 })
+    expect(ids(attrs().buttons)).toBe('bca')
+  })
+
+  it('Alt+arrows move a button; dragging does nothing outside edit mode', async () => {
+    render(<Harness attrs={{ buttons: [btn('a', 'A'), btn('b', 'B')] }} />)
+    slotRects()
+    fireEvent.pointerDown(slot('a'), { button: 0, clientX: 50, clientY: 25 })
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 25 })
+    fireEvent.pointerUp(window, { clientX: 200, clientY: 25 })
+    expect(ids(attrs().buttons)).toBe('ab')
+    press('Edit board')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'A' }), { key: 'ArrowRight', altKey: true })
+    expect(ids(attrs().buttons)).toBe('ba')
   })
 })
 

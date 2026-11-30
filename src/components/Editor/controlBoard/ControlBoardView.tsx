@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { ArrowLeft, ArrowRight, Check, Copy, Eraser, Pencil, Play, Plus, ShieldAlert, ShieldQuestion, Square, Trash2 } from 'lucide-react'
-import { HighlightedTextarea } from '../code/HighlightedTextarea'
 import { RunOutput, statusFromExitCode, useCommandRuns, type LiveRun } from '../terminal/useCommandRun'
 import { Popover } from '@/components/ui/Popover'
 import { IconChooser } from '@/components/ui/IconChooser'
@@ -9,10 +8,11 @@ import { ColorChoice } from '@/components/ui/ColorChoice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PageIcon } from '@/components/ui/PageIcon'
 import { api } from '@/lib/api'
+import { DraftCode, DraftInput } from '@/components/ui/DraftInput'
 import { cn } from '@/lib/utils'
 import { ICON_COLORS } from '@/lib/techIcons'
 import { SHELLS, effectiveShell, homeFolderHint, shellsFor } from '@/lib/terminal'
-import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, newButton, normalizeResults, type ButtonResult, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
+import { BUTTON_COLORS, BUTTON_STYLES, BUTTON_VIEWS, MAX_BUTTONS, MAX_SIZE, MIN_SIZE, clampSize, dropIndex, moveButtonTo, newButton, normalizeResults, type ButtonResult, normalizeButtons, type BoardButton, type ButtonStyle, type ButtonView } from '@/lib/controlBoard'
 
 type Ask = { kind: 'untrusted' | 'confirm'; button: BoardButton } | null
 
@@ -235,6 +235,51 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
     setEditing(true)
     setSelectedId(b.id)
   }
+  // Arrange buttons by dragging them (edit mode). The drag starts after a few pixels, so a
+  // click still selects the button.
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; to: number } | null>(null)
+  const justDragged = useRef(false)
+  const startDrag = (e: React.PointerEvent, b: BoardButton) => {
+    if (!editing || e.button !== 0 || (e.target as HTMLElement).closest('.cb-resize')) return
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const from = current().findIndex((x) => x.id === b.id)
+    const zoom = sizeOf(b)
+    let on = false
+    let to = from
+    const move = (ev: PointerEvent) => {
+      if (!on && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return
+      on = true
+      window.getSelection()?.removeAllRanges()
+      const slots = [...(gridRef.current?.querySelectorAll<HTMLElement>(':scope > .cb-slot') ?? [])]
+      to = dropIndex(slots.map((el) => el.getBoundingClientRect()), ev.clientX, ev.clientY, from)
+      setDrag({ id: b.id, dx: (ev.clientX - x0) / zoom, dy: (ev.clientY - y0) / zoom, to })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setDrag(null)
+      if (!on) return
+      justDragged.current = true
+      setTimeout(() => (justDragged.current = false))
+      if (to !== from) setButtons(moveButtonTo(current(), b.id, to))
+      setSelectedId(b.id)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  /** Where the drop marker shows while dragging: before slot i (or after the last). */
+  const dropMark = (i: number): 'before' | 'after' | null => {
+    if (!drag) return null
+    const from = buttons.findIndex((x) => x.id === drag.id)
+    if (drag.to === from) return null
+    // Index in the full list where it lands (the dragged one still occupies `from`).
+    const at = drag.to >= from ? drag.to + 1 : drag.to
+    if (at === i && i !== from) return 'before'
+    if (at === buttons.length && i === buttons.length - 1) return 'after'
+    return null
+  }
   const move = (id: string, by: number) => {
     const list = current()
     const i = list.findIndex((b) => b.id === id)
@@ -272,11 +317,11 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
       <div contentEditable={false} className="no-drag flex flex-wrap items-center gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10">
         {/* The name: click it to rename the board, any time. */}
         {editable ? (
-          <input
+          <DraftInput
             aria-label="Board title"
             value={a.title}
             placeholder="Name this board"
-            onChange={(e) => updateAttributes({ title: e.target.value.slice(0, 120) })}
+            onValue={(t) => updateAttributes({ title: t.slice(0, 120) })}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             className="min-w-[160px] flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[15px] font-semibold outline-none hover:border-black/10 focus:border-blue-400 focus:bg-white dark:hover:border-white/15 dark:focus:bg-[#2a2a2a]"
           />
@@ -347,24 +392,42 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             </span>
             <span className="flex min-w-[260px] flex-1 items-center gap-1.5">
               <span className="whitespace-nowrap opacity-60">Run at</span>
-              <input aria-label="Board folder" value={a.cwd} onChange={(e) => updateAttributes({ cwd: e.target.value })} placeholder="Run at folder (empty: home folder)" title={homeFolderHint(platform)} spellCheck={false} className={cn(field, 'min-w-0 flex-1 font-mono text-[12px]')} />
+              <DraftInput aria-label="Board folder" value={a.cwd} onValue={(t) => updateAttributes({ cwd: t })} placeholder="Run at folder (empty: home folder)" title={homeFolderHint(platform)} spellCheck={false} className={cn(field, 'min-w-0 flex-1 font-mono text-[12px]')} />
             </span>
           </div>
         )}
       </div>
 
       {/* Buttons */}
-      <div contentEditable={false} className={cn('cb-grid', editing && 'cb-editing')}>
-        {buttons.map((b) => (
-          <div key={b.id} className="cb-slot" data-style={styleOf(b)} data-size={sizeOf(b)} style={{ zoom: sizeOf(b) }}>
+      <div ref={gridRef} contentEditable={false} className={cn('cb-grid', editing && 'cb-editing', drag && 'cb-dragging')}>
+        {buttons.map((b, i) => (
+          <div
+            key={b.id}
+            className={cn('cb-slot', drag?.id === b.id && 'cb-slot-dragged', dropMark(i) && `cb-drop-${dropMark(i)}`)}
+            data-style={styleOf(b)}
+            data-size={sizeOf(b)}
+            style={{ zoom: sizeOf(b), ...(drag?.id === b.id && { transform: `translate(${drag.dx}px, ${drag.dy}px)` }) }}
+            onPointerDown={(e) => startDrag(e, b)}
+            onKeyDown={(e) => {
+              // Alt+← / Alt+→ moves the selected button (edit mode).
+              if (!editing || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+              e.preventDefault()
+              e.stopPropagation()
+              move(b.id, e.key === 'ArrowLeft' ? -1 : 1)
+            }}
+          >
             <BoardButtonFace
               button={b}
               style={styleOf(b)}
               view={viewOf(b)}
               running={!!runs.runs[b.id]?.running}
               selected={editing && selectedId === b.id}
-              title={editing ? 'Edit this button' : b.label}
-              onPress={() => (editing ? setSelectedId(b.id === selectedId ? null : b.id) : press(b))}
+              title={editing ? 'Click to edit · drag to move (Alt+←/→)' : b.label}
+              onPress={() => {
+                if (justDragged.current) return
+                if (editing) setSelectedId(b.id === selectedId ? null : b.id)
+                else press(b)
+              }}
             />
             {editing && selectedId === b.id && (
               <span
@@ -401,7 +464,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
           <label className="opacity-60" htmlFor={`lbl-${sel.id}`}>
             Label
           </label>
-          <input id={`lbl-${sel.id}`} aria-label="Button label" value={sel.label} onChange={(e) => patch(sel.id, { label: e.target.value.slice(0, 80) })} className={field} />
+          <DraftInput key={`lbl-${sel.id}`} id={`lbl-${sel.id}`} aria-label="Button label" value={sel.label} onValue={(t) => patch(sel.id, { label: t.slice(0, 80) })} className={field} />
 
           <span className="opacity-60">Icon · colour</span>
           <div className="flex flex-wrap items-center gap-2">
@@ -460,7 +523,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
             <>
               <span className="opacity-60">Keys</span>
               <div className="flex items-center gap-2">
-                <input aria-label="Key text" value={sel.keys} onChange={(e) => patch(sel.id, { keys: e.target.value.slice(0, 40) })} placeholder="e.g. Ctrl+1 (empty: the icon)" spellCheck={false} className={cn(field, 'w-[220px]')} />
+                <DraftInput key={`keys-${sel.id}`} aria-label="Key text" value={sel.keys} onValue={(t) => patch(sel.id, { keys: t.slice(0, 40) })} placeholder="e.g. Ctrl+1 (empty: the icon)" spellCheck={false} className={cn(field, 'w-[220px]')} />
                 <span className="text-xs opacity-50">Text on the keycaps; + between keys</span>
               </div>
             </>
@@ -468,14 +531,15 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
 
           <span className="self-start pt-1 opacity-60">Command</span>
           <div className="rounded-md border border-black/10 bg-[#f7f6f3] px-2 py-1.5 dark:border-white/15 dark:bg-[#1f1f1f]">
-            <HighlightedTextarea
+            <DraftCode
+              key={`cmd-${sel.id}`}
               language={SHELLS[shellOf(sel)].language}
               value={sel.command}
               rows={Math.min(10, Math.max(2, sel.command.split('\n').length))}
               aria-label="Button command"
               lineNumbers
               placeholder={shellOf(sel) === 'cmd' ? 'dir' : shellOf(sel).startsWith('p') && shellOf(sel) !== 'pwsh' ? 'Get-ChildItem' : 'ls -la'}
-              onChange={(e) => patch(sel.id, { command: e.target.value })}
+              onValue={(t) => patch(sel.id, { command: t })}
               onKeyDown={(e) => e.stopPropagation()}
               wrapperClassName="terminal-command"
               className="w-full resize-none bg-transparent font-mono text-[13px] leading-[1.5] outline-none"
@@ -492,7 +556,7 @@ export function ControlBoardView({ node, updateAttributes, editor, selected, get
                 </option>
               ))}
             </select>
-            <input aria-label="Button folder" value={sel.cwd} onChange={(e) => patch(sel.id, { cwd: e.target.value })} placeholder={a.cwd ? `Run at folder (empty: board's ${a.cwd})` : 'Run at folder (empty: home folder)'} title={homeFolderHint(platform)} spellCheck={false} className={cn(field, 'min-w-[160px] flex-1 font-mono text-[12px]')} />
+            <DraftInput key={`cwd-${sel.id}`} aria-label="Button folder" value={sel.cwd} onValue={(t) => patch(sel.id, { cwd: t })} placeholder={a.cwd ? `Run at folder (empty: board's ${a.cwd})` : 'Run at folder (empty: home folder)'} title={homeFolderHint(platform)} spellCheck={false} className={cn(field, 'min-w-[160px] flex-1 font-mono text-[12px]')} />
           </div>
 
           <span className="opacity-60">Ask first</span>

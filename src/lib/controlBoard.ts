@@ -133,3 +133,38 @@ export function normalizeResults(raw: unknown, ids: Set<string>): Record<string,
   }
   return out
 }
+
+/** The list with button `id` moved to position `to` (in the list without it). */
+export function moveButtonTo<T extends { id: string }>(list: T[], id: string, to: number): T[] {
+  const from = list.findIndex((b) => b.id === id)
+  if (from < 0) return list
+  const next = [...list]
+  const [b] = next.splice(from, 1)
+  next.splice(Math.max(0, Math.min(next.length, to)), 0, b)
+  return next
+}
+
+/**
+ * Where a dragged button lands: the slot nearest the pointer decides, before it when the
+ * pointer is on its left half, after it otherwise. `rects` are the slots in board order
+ * (including the dragged one at `from`); returns the new position (in the list without it).
+ */
+export function dropIndex(rects: Array<{ left: number; top: number; width: number; height: number }>, x: number, y: number, from: number): number {
+  let best = -1
+  let bestD = Infinity
+  rects.forEach((r, i) => {
+    if (i === from) return
+    const cx = r.left + r.width / 2
+    const cy = r.top + r.height / 2
+    // Rows matter more than columns: a pointer level with a row picks from that row.
+    const d = Math.abs(x - cx) + Math.abs(y - cy) * 2.5
+    if (d < bestD) {
+      bestD = d
+      best = i
+    }
+  })
+  if (best < 0) return from
+  const r = rects[best]
+  const pos = x < r.left + r.width / 2 ? best : best + 1
+  return pos > from ? pos - 1 : pos
+}
