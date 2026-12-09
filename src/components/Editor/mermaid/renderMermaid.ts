@@ -1,3 +1,4 @@
+import { getDiagramLines, mermaidCurve, mermaidFlow, mermaidSetsCurve, squareMermaidEdges, type DiagramLines } from '@/lib/diagramLines'
 import type { Theme } from '@/stores/useAppStore'
 
 type MermaidApi = typeof import('mermaid').default
@@ -194,7 +195,7 @@ function measuringHost(): HTMLElement {
  * Renders mermaid code to an SVG string. Renders are run one at a time,
  * because mermaid keeps global state while rendering.
  */
-export function renderMermaid(code: string, theme: Theme): Promise<MermaidResult> {
+export function renderMermaid(code: string, theme: Theme, lines: DiagramLines = getDiagramLines()): Promise<MermaidResult> {
   const job = queue.then(async (): Promise<MermaidResult> => {
     const trimmed = defangMermaid(code.trim())
     if (!trimmed) return { error: 'Empty diagram' }
@@ -203,6 +204,8 @@ export function renderMermaid(code: string, theme: Theme): Promise<MermaidResult
       startOnLoad: false,
       securityLevel: 'strict',
       ...mermaidThemeConfig(theme),
+      // Connectors: right-angle (square) or smooth curves (a diagram's own %%{init}%% still wins).
+      flowchart: { curve: mermaidCurve(lines) },
       fontFamily: 'ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif',
     })
     const id = `mermaid-${Date.now().toString(36)}-${counter++}`
@@ -210,7 +213,8 @@ export function renderMermaid(code: string, theme: Theme): Promise<MermaidResult
       await mermaid.parse(trimmed)
       const host = measuringHost()
       const { svg } = await mermaid.render(id, trimmed, host)
-      return { svg }
+      // Square lines: straight connectors redrawn at right angles (unless the diagram sets its own curve).
+      return { svg: lines === 'square' && !mermaidSetsCurve(trimmed) ? squareMermaidEdges(svg, mermaidFlow(trimmed)) : svg }
     } catch (err) {
       // mermaid may leave a temporary element behind on errors.
       document.getElementById(id)?.remove()

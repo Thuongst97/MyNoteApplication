@@ -9,11 +9,14 @@ import { cn, isMacLike } from '@/lib/utils'
 import { MERMAID_TEMPLATE, renderMermaid, type MermaidResult } from './renderMermaid'
 import { placeCursorAfter } from './MermaidNode'
 import { DiagramExportButton } from '../DiagramExport'
+import { DiagramLinesToggle } from '../DiagramLinesToggle'
+import { useDiagramLines } from '@/lib/diagramLines'
 
 /** Shows a rendered mermaid diagram; double-click (or Edit) to change the code. */
 export function MermaidView({ node, updateAttributes, deleteNode, selected, editor, getPos }: NodeViewProps) {
   const code: string = node.attrs.code ?? ''
   const theme = useDocTheme()
+  const lines = useDiagramLines()
   const [editing, setEditing] = useState(code.trim() === '' && editor.isEditable)
   const [draft, setDraft] = useState(code)
   const [saved, setSaved] = useState<MermaidResult | null>(null)
@@ -29,11 +32,11 @@ export function MermaidView({ node, updateAttributes, deleteNode, selected, edit
       return
     }
     let cancelled = false
-    void renderMermaid(code, theme).then((r) => !cancelled && setSaved(r))
+    void renderMermaid(code, theme, lines).then((r) => !cancelled && setSaved(r))
     return () => {
       cancelled = true
     }
-  }, [code, theme])
+  }, [code, theme, lines])
 
   // Live preview while editing (debounced).
   useEffect(() => {
@@ -44,13 +47,13 @@ export function MermaidView({ node, updateAttributes, deleteNode, selected, edit
     }
     let cancelled = false
     const t = setTimeout(() => {
-      void renderMermaid(draft, theme).then((r) => !cancelled && setPreview(r))
+      void renderMermaid(draft, theme, lines).then((r) => !cancelled && setPreview(r))
     }, 350)
     return () => {
       cancelled = true
       clearTimeout(t)
     }
-  }, [draft, editing, theme])
+  }, [draft, editing, theme, lines])
 
   useEffect(() => {
     if (editing) requestAnimationFrame(() => textareaRef.current?.focus())
@@ -136,6 +139,9 @@ export function MermaidView({ node, updateAttributes, deleteNode, selected, edit
             rows={Math.min(18, Math.max(5, draft.split('\n').length + 1))}
             className="block w-full resize-y rounded-md border border-black/10 bg-white p-3 font-mono text-[13px] leading-relaxed outline-none focus:border-blue-400 dark:border-white/10 dark:bg-[#191919]"
           />
+          <div className="mt-2">
+            <DiagramLinesToggle />
+          </div>
           <div className="mt-2 flex items-center gap-2">
             {!draft.trim() && (
               <button
@@ -189,6 +195,7 @@ export function MermaidView({ node, updateAttributes, deleteNode, selected, edit
                 </ToolbarButton>
               )}
               {shown?.svg && <DiagramExportButton getRoot={() => outputRef.current} name="Mermaid diagram" />}
+              <DiagramLinesToggle compact />
               {(
                 [
                   ['left', AlignLeft],

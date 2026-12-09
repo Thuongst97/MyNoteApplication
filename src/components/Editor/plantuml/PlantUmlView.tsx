@@ -5,6 +5,8 @@ import { Loader2, Network } from 'lucide-react'
 import { api } from '@/lib/api'
 import { sanitizeSvg } from '@/lib/sanitize'
 import { DEFAULT_PLANTUML_SERVER } from '@/lib/plantuml'
+import { useDiagramLines, withPlantUmlLines } from '@/lib/diagramLines'
+import { DiagramLinesToggle } from '../DiagramLinesToggle'
 import { setPlantUmlServer, usePlantUmlServer } from '@/lib/plantumlSettings'
 import { SourceBlockView, type SourceKind } from '../markdown/SourceBlockView'
 
@@ -23,18 +25,19 @@ App --> User: Saved ✓
 /** The diagram, drawn by the PlantUML server (sanitized SVG). */
 export function PlantUmlRender({ source, className }: { source: string; className?: string }) {
   const server = usePlantUmlServer()
+  const lines = useDiagramLines()
   const [state, setState] = useState<{ svg?: string; error?: string; loading: boolean }>({ loading: true })
   useEffect(() => {
     let cancelled = false
     setState((s) => ({ ...s, loading: true }))
-    void api.renderPlantUml(server, source).then(
+    void api.renderPlantUml(server, withPlantUmlLines(source, lines)).then(
       (r) => !cancelled && setState('svg' in r ? { svg: r.svg, loading: false } : { error: r.error, loading: false }),
       (err) => !cancelled && setState({ error: String(err?.message ?? err), loading: false }),
     )
     return () => {
       cancelled = true
     }
-  }, [server, source])
+  }, [server, source, lines])
   // Scales down proportionally to fit the page (Expand shows it full size).
   const svg = useMemo(() => (state.svg ? fitSvg(sanitizeSvg(state.svg)) : ''), [state.svg])
   return (
@@ -66,6 +69,10 @@ function ServerSetting() {
     setBad(used !== before.trim().replace(/\/+$/, '') && before.trim() !== '')
   }
   return (
+    <>
+    <div className="mt-2">
+      <DiagramLinesToggle />
+    </div>
     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
       <span className="opacity-60">Rendered by</span>
       <input
@@ -95,6 +102,7 @@ function ServerSetting() {
         {bad ? 'Not a valid http(s) address' : 'The diagram text is sent to this server to draw it. Use your own server to keep diagrams private.'}
       </span>
     </div>
+    </>
   )
 }
 

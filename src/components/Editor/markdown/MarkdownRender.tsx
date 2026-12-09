@@ -1,3 +1,4 @@
+import { useDiagramLines } from '@/lib/diagramLines'
 import { useDocTheme } from '@/components/Editor/docTheme'
 import { useEffect, useMemo, useRef } from 'react'
 import { markdownToHtml } from '@/lib/markdown'
@@ -20,6 +21,7 @@ function hastToDom(node: HastNode, doc: Document): Node {
 /** Rendered Markdown: sanitized HTML with highlighted code fences and Mermaid diagrams. */
 export function MarkdownRender({ source, className, attrs, setAttrs }: SourceRenderProps) {
   const theme = useDocTheme()
+  const lines = useDiagramLines()
   const html = useMemo(() => markdownToHtml(source), [source])
   const ref = useRef<HTMLDivElement>(null)
   const widths = useMemo(() => normalizeTableWidths(attrs?.tableWidths), [attrs?.tableWidths])
@@ -50,7 +52,7 @@ export function MarkdownRender({ source, className, attrs, setAttrs }: SourceRen
         box.className = 'md-mermaid mermaid-svg'
         box.textContent = 'Rendering diagram…'
         pre.replaceWith(box)
-        void renderMermaid(text, theme).then((r) => {
+        void renderMermaid(text, theme, lines).then((r) => {
           if (cancelled) return
           if (r.svg) box.innerHTML = r.svg // mermaid renders with securityLevel 'strict'
           else {
@@ -71,7 +73,7 @@ export function MarkdownRender({ source, className, attrs, setAttrs }: SourceRen
     return () => {
       cancelled = true
     }
-  }, [html, theme])
+  }, [html, theme, lines])
   // Table column widths (kept on the block) changed: apply them; drag borders to change.
   useEffect(() => {
     if (ref.current) applyTableWidths(ref.current, widths)

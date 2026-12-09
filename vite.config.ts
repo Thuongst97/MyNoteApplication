@@ -3,12 +3,14 @@ import path from 'node:path'
 import electron from 'vite-plugin-electron/simple'
 import react from '@vitejs/plugin-react'
 import { offlineExcalidrawFonts } from './vite/offlineFonts'
+import { mermaidLineSetting } from './vite/mermaidLines'
 
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     offlineExcalidrawFonts(),
+    mermaidLineSetting(),
     electron({
       main: {
         // Shortcut of `build.lib.entry`.

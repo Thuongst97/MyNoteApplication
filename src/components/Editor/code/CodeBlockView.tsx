@@ -1,3 +1,4 @@
+import { useDiagramLines } from '@/lib/diagramLines'
 import { useDocTheme } from '@/components/Editor/docTheme'
 import { useEffect, useState } from 'react'
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
@@ -142,6 +143,7 @@ function lineNumbers(n: number): string {
 /** Live diagram under a Mermaid code block (re-rendered shortly after typing stops). */
 function MermaidPreview({ code }: { code: string }) {
   const theme = useDocTheme()
+  const lines = useDiagramLines()
   const [result, setResult] = useState<MermaidResult | null>(null)
   const [pending, setPending] = useState(true)
   const [expanded, setExpanded] = useState(false)
@@ -150,7 +152,7 @@ function MermaidPreview({ code }: { code: string }) {
     let cancelled = false
     setPending(true)
     const t = setTimeout(() => {
-      void renderMermaid(code, theme).then((r) => {
+      void renderMermaid(code, theme, lines).then((r) => {
         if (cancelled) return
         // Keep the last good diagram while the code is temporarily invalid mid-typing.
         setResult((prev) => (r.svg || !prev?.svg ? r : { ...prev, error: r.error }))
@@ -161,7 +163,7 @@ function MermaidPreview({ code }: { code: string }) {
       cancelled = true
       clearTimeout(t)
     }
-  }, [code, theme])
+  }, [code, theme, lines])
 
   return (
     <div className="code-block-preview group/preview relative" contentEditable={false}>
